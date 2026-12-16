@@ -2,7 +2,7 @@ name: reddit CLI Android
 
 on:
   push:
-    branches: [main, dex/sibling-backend-boundary]
+    branches: [idric-arm-thumb, dex/sibling-backend-boundary]
   pull_request:
 
 permissions:
@@ -217,7 +217,7 @@ jobs:
     name: Publish pinned Cat Food inputs
     if: >-
       github.event_name == 'push' &&
-      (github.ref == 'refs/heads/main' ||
+      (github.ref == 'refs/heads/idric-arm-thumb' ||
        github.ref == 'refs/heads/dex/sibling-backend-boundary')
     needs: android-bundles
     runs-on: ubuntu-24.04

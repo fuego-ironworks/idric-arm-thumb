@@ -9,7 +9,7 @@ on:
       - ".github/workflows/books-bibliography.yml"
   pull_request:
     branches:
-      - main
+      - idric-arm-thumb
     paths:
       - "books/3sum-apsp-2026/**"
       - ".github/workflows/books-bibliography.yml"

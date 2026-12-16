@@ -2,7 +2,7 @@ name: dex verify
 
 on:
   push:
-    branches: [main, dex/sibling-backend-boundary]
+    branches: [idric-arm-thumb, dex/sibling-backend-boundary]
   pull_request:
 
 concurrency:

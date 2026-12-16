@@ -1,7 +1,7 @@
 name: Direct DEX framework classes
 on:
   push:
-    branches: [main, dex/native-framework-classes]
+    branches: [idric-arm-thumb, dex/native-framework-classes]
   pull_request:
 jobs:
   typed-class-adapter:
