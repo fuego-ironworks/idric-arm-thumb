@@ -5,7 +5,7 @@ Apply the shared evidence and acceptance guardrails in
 
 ## Keep the current DEX line independent
 
-Despite the historical repository name, current `main` owns the direct DEX
+Despite the historical repository name, current `idric-arm-thumb` owns the direct DEX
 backend. The ARM/Thumb development line is separate history. Do not route DEX
 lowering, encoding, packaging, or acceptance through ARM/Thumb implementation
 layers merely because this repository once carried ARM work.

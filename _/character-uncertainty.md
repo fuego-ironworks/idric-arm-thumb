@@ -4,9 +4,9 @@ Status: target-design note, 2026-10-06. High-level semantics belong in Idriç; t
 
 ## Companion notes
 
-- [Econometrician in a Box](https://github.com/bl4ckb4ll/econometrician/blob/main/notes/character-uncertainty.md)
+- [Econometrician in a Box](https://github.com/bl4ckb4ll/econometrician/blob/econometrician/notes/character-uncertainty.md)
 - [Idriç](https://github.com/isomorphisms/Idric/blob/Idriç/_/character-uncertainty.md)
-- [ICK](https://github.com/dilapidated-shed/ick/blob/main/docs/character-uncertainty.md)
+- [ICK](https://github.com/isomorphisms/ick/blob/ick/docs/character-uncertainty.md)
 
 ## Two distinct neighborhood kernels
 

@@ -14,9 +14,13 @@ arm_paths=$(git ls-files | grep -E \
   || true)
 [[ -z $arm_paths ]] || fail "tracked ARM files remain:\n$arm_paths"
 
-if grep -Eiq 'Backend\.ARMThumb|qemu|arm-linux|thumb' \
-    backend.ipkg Makefile src/Backend/DEX/Main.idr \
-    .github/workflows/dex-verify.yml; then
+# The repository name occurs in the push filter. Remove just that branch
+# token, keeping all build steps and the other branch names under test.
+dex_workflow=$(sed -E 's/^( +branches: *\[ *)idric-arm-thumb([] ,])/\1default\2/' \
+  .github/workflows/dex-verify.yml)
+arm_dependencies='Backend\.ARMThumb|qemu|arm-linux|thumb'
+if grep -Eiq "$arm_dependencies" backend.ipkg Makefile src/Backend/DEX/Main.idr ||
+   grep -Eiq "$arm_dependencies" <<<"$dex_workflow"; then
   fail 'DEX build or CI still names an ARM/Thumb dependency'
 fi
 
