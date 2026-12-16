@@ -1,9 +1,9 @@
 {
   "metadata_source": "Crossref",
   "seed_count": 173,
-  "resolved_direct_count": 140,
-  "unresolved_direct_count": 33,
-  "direct_with_deposited_references": 107,
+  "resolved_direct_count": 141,
+  "unresolved_direct_count": 32,
+  "direct_with_deposited_references": 108,
   "direct_without_deposited_references": [
     "ABFK24",
     "ACW20",
@@ -1653,6 +1653,19 @@
         "candidate_doi": "10.1007/978-3-540-27798-9_31"
       }
     },
+    "Tak05": {
+      "doi": "10.1007/s00453-007-9063-0",
+      "title": "An O(n 3(log log n/log n)5/4) Time Algorithm for All Pairs Shortest Path",
+      "publication_year": 2008,
+      "reference_count": 21,
+      "diagnostic": {
+        "title_similarity": 0.8933333333333333,
+        "score": 0.8933333333333333,
+        "candidate_title": "An O(n 3(log log n/log n)5/4) Time Algorithm for All Pairs Shortest Path",
+        "candidate_year": 2008,
+        "candidate_doi": "10.1007/s00453-007-9063-0"
+      }
+    },
     "TT00": {
       "doi": "10.4036/iis.2000.99",
       "title": "Algorithms for the Maximum Subarray Problem Based on Matrix Multiplication.",
@@ -1983,11 +1996,11 @@
         "title": "Solving k-SUM using few linear queries"
       },
       "diagnostic": {
-        "title_similarity": 0.449438202247191,
-        "score": 0.449438202247191,
-        "candidate_title": "Solving Linear Difference Equations Using Operators",
-        "candidate_year": 2018,
-        "candidate_doi": "10.4324/9781351140720-6",
+        "title_similarity": 0.4642857142857143,
+        "score": 0.4642857142857143,
+        "candidate_title": "A Few Dodo Queries",
+        "candidate_year": 1850,
+        "candidate_doi": "10.1093/notesj/s1-i.17.261-a",
         "reason": "best candidate below acceptance threshold"
       }
     },
@@ -2015,11 +2028,11 @@
         "title": "Improving the matrix multiplication exponent with modern optimization and AlphaEvolve"
       },
       "diagnostic": {
-        "title_similarity": 0.4883720930232558,
-        "score": 0.4883720930232558,
-        "candidate_title": "Figure 2: Algorithm optimization based on matrix multiplication and multi-core operation.",
-        "candidate_year": null,
-        "candidate_doi": "10.7717/peerj.12570/fig-2",
+        "title_similarity": 0.5217391304347826,
+        "score": 0.5217391304347826,
+        "candidate_title": "Optimization of Matrix-Matrix Multiplication Algorithm for Matrix-Panel Multiplication on Intel KNL",
+        "candidate_year": 2022,
+        "candidate_doi": "10.1109/aiccsa56895.2022.10017947",
         "reason": "best candidate below acceptance threshold"
       }
     },
@@ -2295,22 +2308,6 @@
         "reason": "best candidate below acceptance threshold"
       }
     },
-    "Tak05": {
-      "seed": {
-        "key": "Tak05",
-        "year": 2005,
-        "authors": "Tadao Takaoka",
-        "title": "An O(n^3 log log n/log n) time algorithm for the all-pairs shortest path problem"
-      },
-      "diagnostic": {
-        "title_similarity": 0.8382352941176471,
-        "score": 0.9182352941176471,
-        "candidate_title": "An time algorithm for the all-pairs shortest path problem",
-        "candidate_year": 2005,
-        "candidate_doi": "10.1016/j.ipl.2005.08.008",
-        "reason": "best candidate below acceptance threshold"
-      }
-    },
     "vdBSZ24": {
       "seed": {
         "key": "vdBSZ24",
@@ -2319,11 +2316,11 @@
         "title": "Algorithm and hardness for dynamic attention maintenance in large language models"
       },
       "diagnostic": {
-        "title_similarity": 0.6,
-        "score": 0.6,
-        "candidate_title": "Focus Mirror: Interactive Attention Steering for Large Language Models",
-        "candidate_year": 2026,
-        "candidate_doi": "10.36227/techrxiv.176799535.54475138/v1",
+        "title_similarity": 0.532608695652174,
+        "score": 0.572608695652174,
+        "candidate_title": "Dynamic Attention Seeking to Address the Challenge of Named Entity Recognition of Large Language Models",
+        "candidate_year": 2024,
+        "candidate_doi": "10.31219/osf.io/vaxwd",
         "reason": "best candidate below acceptance threshold"
       }
     },
