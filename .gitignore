@@ -4,3 +4,5 @@ build/
 /Idric/
 /.deps/
 /build-consumer/
+/.android-observer-tools/
+/.ick-host-source/
