@@ -1,5 +1,9 @@
 name: Pinned canonical DEX prerequisites
 description: Verify compiler ownership and qualify ICK before the existing host acceptance path
+outputs:
+  compiler:
+    description: Absolute path to the qualified host C compiler
+    value: ${{ steps.runtime.outputs.compiler }}
 runs:
   using: composite
   steps:
@@ -21,6 +25,7 @@ runs:
     - name: Build the complete Grease runtime and qualify ICK
       uses: isomorphisms/ai-ci/.github/actions/android-observer-grease@1231e751431a924376be8873466dd3685ee0f9a5
     - name: Expose the checked runtime to the nested Grease probes
+      id: runtime
       shell: sh
       run: |
         set -eu
@@ -28,6 +33,7 @@ runs:
         compiler="$RUNNER_TEMP/ick-host-stage/bin/gcc"
         test -x "$compiler"
         sha256sum --check "$RUNNER_TEMP/android-observer-grease/executables.sha256"
+        printf 'compiler=%s\n' "$compiler" >> "$GITHUB_OUTPUT"
         printf '%s\n' "$(dirname "$GREASE")" >> "$GITHUB_PATH"
         printf 'CC=%s -fno-link-libatomic\nASAN_OPTIONS=detect_leaks=0\n' "$compiler" >> "$GITHUB_ENV"
     - name: Verify exact canonical pin and reject five divergent copies

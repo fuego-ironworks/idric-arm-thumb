@@ -32,11 +32,9 @@ jobs:
           fetch-depth: 0
 
       - name: Require the pinned compiler snapshot, Grease and ICK
+        id: prerequisites
         uses: ./.github/actions/dex-prerequisites
 
-      - name: Build the native ICK contract checker
-        id: ick
-        uses: isomorphisms/ai-ci/ick-host@903b2cb27ea572c9c6cb2ffa9f39e0fbf06ec9f8
       - name: Check out the C stage contract
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -48,7 +46,7 @@ jobs:
             contracts/build-toolchain-v0.contract.tsv
           persist-credentials: false
       - name: Verify the JNI compiler stages
-        run: make -f ci/Makefile verify ICK="${{ steps.ick.outputs.compiler }}"
+        run: make -f ci/Makefile verify ICK="${{ steps.prerequisites.outputs.compiler }}"
 
       - name: Confirm supported host userspace
         run: |
