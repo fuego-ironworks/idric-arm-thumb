@@ -9,6 +9,7 @@ compiler="$idric_support_root/build/exec/idris2"
 receipt="$repo_root/build/exec/current-head-receipt.tsv"
 log="$repo_root/build/exec/current-head.log"
 current_stage=compiler_build
+stage_start=0
 passed='compiler_checkout'
 
 if [[ -n ${IDRIC_SCHEME:-} ]]; then
@@ -60,8 +61,16 @@ write_receipt() {
 fail_receipt() {
   status=$?
   trap - ERR
-  diagnostic=$(grep -E '(^FAIL|^Error:|^usage:|unsupported|rejected|not found|No such file)' "$log" | tail -n 1 || true)
-  [[ -n $diagnostic ]] || diagnostic=$(tail -n 1 "$log" | tr '\t\r\n' '   ')
+  # The full log contains successful negative probes from earlier stages.
+  # Only report the failed command, before any Make directory epilogue.
+  diagnostic=$(awk -v start="$stage_start" '
+    NR <= start { next }
+    { gsub(/[\t\r]/, " ") }
+    /^(FAIL|Error:|usage:)|unsupported|rejected|not found|No such file/ { reason = $0 }
+    /^make(\[[0-9]+\])?: \*\*\*/ && !failure { failure = previous " / " $0 }
+    NF { previous = $0 }
+    END { print reason ? reason : (failure ? failure : previous) }
+  ' "$log")
   write_receipt FAIL "${diagnostic:-exit_$status}"
   cat "$receipt" >&2
   exit "$status"
@@ -69,6 +78,7 @@ fail_receipt() {
 trap fail_receipt ERR
 
 run_stage() {
+  stage_start=$(wc -l < "$log")
   "$@" 2>&1 | tee -a "$log"
 }
 
@@ -103,6 +113,17 @@ passed="$passed reddit_direct_dex"
 
 current_stage=dex_generation
 run_stage make -C "$repo_root" dex-fixture IDRIC="$compiler" IDRIC_REPO="$idric_repo" IDRIC_COMPILER_REF="$compiler_ref"
+# An opcode in an unrelated export cannot witness either source comparison.
+run_stage awk '
+  $1 == "method" { method = $2 }
+  method == "choose_equal" && $1 == "if-eq" { equal = 1 }
+  method == "choose_less" && $1 == "if-lt" { less = 1 }
+  END {
+    if (!equal) print "FAIL missing if-eq in choose_equal"
+    if (!less) print "FAIL missing if-lt in choose_less"
+    exit (!equal || !less)
+  }
+' "$repo_root/build/exec/classes.dex.plan"
 passed="$passed dex_generation"
 
 current_stage=dex_validation
