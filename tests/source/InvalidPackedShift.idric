@@ -1,0 +1,11 @@
+module InvalidPackedShift
+import RendererPrimitives
+
+%export "arm-thumb:invalid_packed_shift"
+invalid_packed_shift : ByteBuffer → Bits32 → ByteBlock
+invalid_packed_shift picture index =
+  let group = load_bytes picture index
+  in round_halfwords_to_bytes (add_long_bytes group group) 9
+
+main : IO ()
+main = pure ()

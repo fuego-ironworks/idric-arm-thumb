@@ -25,6 +25,8 @@ data RawInstruction
   | RawWordConstant Int Int
   | RawWordBinary WordBinaryOperation Int Int Int
   | RawWordShift Bool Int Int Int
+  | RawPacked PackedOperation Int Int Int
+  | RawNarrow Int Int Int
   | RawLoadFloat32 Int Int Int
   | RawFloatBinary FloatBinaryOperation Int Int Int
   | RawFloatUnary FloatUnaryOperation Int Int
@@ -33,14 +35,13 @@ private
 record BuildState where
   constructor MkBuildState
   bound_variables : List Int
-  variable_slots : List (Int, Int)
-  next_slot : Int
+  local_count : Int
   raw_instructions_reversed : List RawInstruction
   constraints : List RepresentationConstraint
 
 private
 empty_state : BuildState
-empty_state = MkBuildState [] [] 0 [] []
+empty_state = MkBuildState [] 0 [] []
 
 private
 is_ascii_letter : Char -> Bool
@@ -81,6 +82,8 @@ renderer_name leaf =
 private
 data RendererPrimitive
   = BufferLoad
+  | PackedBinary PackedOperation
+  | NarrowBytes Representation
   | WordBinaryPrimitive WordBinaryOperation
   | Binary FloatBinaryOperation
   | Unary FloatUnaryOperation
@@ -88,7 +91,19 @@ data RendererPrimitive
 private
 renderer_primitive : Name -> Maybe RendererPrimitive
 renderer_primitive name =
-  if name == renderer_name "word32_multiply_high"
+  if name == renderer_name "load_bytes" then Just (PackedBinary LoadBytes)
+  else if name == renderer_name "rounded_mean_bytes" then Just (PackedBinary RoundedMean)
+  else if name == renderer_name "add_long_bytes" then Just (PackedBinary AddLongBytes)
+  else if name == renderer_name "add_halfwords" then Just (PackedBinary AddHalfwords)
+  else if name == renderer_name "subtract_halfwords" then Just (PackedBinary SubtractHalfwords)
+  else if name == renderer_name "scale_halfwords" then Just (PackedBinary ScaleHalfwords)
+  else if name == renderer_name "add_long_halfwords" then Just (PackedBinary AddLongHalfwords)
+  else if name == renderer_name "add_words" then Just (PackedBinary AddWords)
+  else if name == renderer_name "subtract_words" then Just (PackedBinary SubtractWords)
+  else if name == renderer_name "scale_words" then Just (PackedBinary ScaleWords)
+  else if name == renderer_name "round_halfwords_to_bytes" then Just (NarrowBytes Halfwords)
+  else if name == renderer_name "round_words_to_bytes" then Just (NarrowBytes Words)
+  else if name == renderer_name "word32_multiply_high"
     then Just (WordBinaryPrimitive MultiplyWord32High)
     else if name == renderer_name "word32_add_carry"
       then Just (WordBinaryPrimitive AddWord32Carry)
@@ -115,19 +130,19 @@ renderer_primitive name =
 private
 add_constraint : RepresentationConstraint -> BuildState -> BuildState
 add_constraint constraint
-               (MkBuildState bound slots next instructions constraints) =
-  MkBuildState bound slots next instructions (constraint :: constraints)
+               (MkBuildState bound next instructions constraints) =
+  MkBuildState bound next instructions (constraint :: constraints)
 
 private
 add_instruction : RawInstruction -> BuildState -> BuildState
 add_instruction instruction
-                (MkBuildState bound slots next instructions constraints) =
-  MkBuildState bound slots next (instruction :: instructions) constraints
+                (MkBuildState bound next instructions constraints) =
+  MkBuildState bound next (instruction :: instructions) constraints
 
 private
 bind_variable : String -> Int -> BuildState -> Either String BuildState
 bind_variable role variable
-              (MkBuildState bound slots next instructions constraints) =
+              (MkBuildState bound next instructions constraints) =
   if elem variable bound
     then
       Left
@@ -137,12 +152,11 @@ bind_variable role variable
       then
         Left
           ("The numerical leaf needs more than " ++ show max_locals ++
-           " dense four-byte stack homes")
+           " ANF locals")
       else
         Right
           (MkBuildState
             (variable :: bound)
-            ((variable, next) :: slots)
             (next + 1)
             instructions
             constraints)
@@ -260,6 +274,33 @@ lower_external destination name arguments state =
       Left
         ("Unsupported external primitive `" ++ show name ++
          "`; renderer intrinsics are matched by exact fully qualified name")
+    Just (PackedBinary operation) =>
+      case arguments of
+        [Administrative_Normal_Form_Local_Variable left, Administrative_Normal_Form_Local_Variable right] => do
+          require_bound "Packed left operand" left state
+          require_bound "Packed right operand" right state
+          bound <- bind_variable "Packed destination" destination state
+          let (first, second, result) = packed_signature operation
+          Right (add_instruction (RawPacked operation destination left right)
+            (add_constraint (HasRepresentation destination result)
+              (add_constraint (HasRepresentation left first)
+                (add_constraint (HasRepresentation right second) bound))))
+        _ => Left "Packed operation requires two locals"
+    Just (NarrowBytes width) =>
+      case arguments of
+        [Administrative_Normal_Form_Local_Variable source, Administrative_Normal_Form_Local_Variable amount] => do
+          require_bound "Narrow source" source state
+          require_bound "Narrow shift" amount state
+          Just count <- pure (word_constant_value amount state.raw_instructions_reversed)
+            | Nothing => Left "Packed narrowing requires a constant shift"
+          if valid_narrow_shift width count
+            then do
+              bound <- bind_variable "Narrow destination" destination state
+              Right (add_instruction (RawNarrow destination source count)
+                (add_constraint (HasRepresentation destination Bytes)
+                  (add_constraint (HasRepresentation source width) bound)))
+            else Left ("Invalid packed narrowing shift for " ++ show width ++ ": " ++ show count)
+        _ => Left "Packed narrowing requires two locals"
     Just (WordBinaryPrimitive operation) =>
       case arguments of
         [Administrative_Normal_Form_Local_Variable left, Administrative_Normal_Form_Local_Variable right] => lower_word_binary operation destination left right state
@@ -467,6 +508,15 @@ resolve_instruction slots constraints (RawWordShift leftward destination source 
   expect_representation "Word shift result" Word32 destination_local
   expect_representation "Word shift source" Word32 source_local
   Right (WordShift leftward destination_local source_local count)
+resolve_instruction slots constraints (RawPacked operation destination left right) = do
+  result <- resolve_local slots constraints destination
+  first <- resolve_local slots constraints left
+  second <- resolve_local slots constraints right
+  Right (Packed operation result first second)
+resolve_instruction slots constraints (RawNarrow destination source count) = do
+  result <- resolve_local slots constraints destination
+  value <- resolve_local slots constraints source
+  Right (Narrow result value count)
 resolve_instruction slots constraints (RawLoadFloat32 destination buffer index) = do
   destination_local <- resolve_local slots constraints destination
   buffer_local <- resolve_local slots constraints buffer
@@ -517,20 +567,32 @@ aligned_frame_bytes slots =
     if bytes <= 8 then 8
     else if bytes `mod` 8 == 0 then bytes else bytes + 4
 
+-- Copies can inherit their width from a later constraint. Lay out the
+-- frame after solving widths, in the original ANF binding order.
+private
+layout_homes : List RepresentationConstraint -> List Int -> Int ->
+               Either String (List (Int, Int), Int)
+layout_homes constraints [] next = Right ([], next)
+layout_homes constraints (variable :: rest) next = do
+  width <- infer_representation constraints variable
+  (homes, limit) <- layout_homes constraints rest (next + home_words width)
+  Right ((variable, next) :: homes, limit)
+
 private
 resolve_function :
   String -> List Int -> Int -> Representation -> BuildState ->
   Either String LeafFunction
 resolve_function symbol argument_variables result_variable result_representation state = do
-  arguments <- resolve_locals state.variable_slots state.constraints argument_variables
+  (homes, limit) <- layout_homes state.constraints (reverse state.bound_variables) 0
+  arguments <- resolve_locals homes state.constraints argument_variables
   instructions <-
-    resolve_instructions state.variable_slots state.constraints
+    resolve_instructions homes state.constraints
       (reverse state.raw_instructions_reversed)
-  result <- resolve_local state.variable_slots state.constraints result_variable
+  result <- resolve_local homes state.constraints result_variable
   expect_representation "Function result" result_representation result
   Right
     (MkLeafFunction symbol arguments instructions result
-      (aligned_frame_bytes state.next_slot))
+      (aligned_frame_bytes limit))
 
 ||| Validate and lower one exported Administrative_Normal_Form function into representation-tagged IR.
 public export
@@ -540,11 +602,11 @@ lower_leaf :
 lower_leaf requested_symbol argument_representations result_representation
            (Make_Administrative_Normal_Form_Function argument_variables body) = do
   symbol <- validate_external_symbol requested_symbol
-  if result_representation /= Float32 && result_representation /= Word32
+  if result_representation /= Float32 && result_representation /= Word32 && result_representation /= Bytes
     then
       Left
         ("Export `" ++ symbol ++
-         "` must return RendererPrimitives.Float32 or a 32-bit word, not " ++
+         "` must return Float32, ByteBlock or a 32-bit word, got " ++
          show result_representation)
     else if length argument_variables > 4
       then Left ("Export `" ++ symbol ++ "` has more than four 32-bit softfp ABI arguments")
