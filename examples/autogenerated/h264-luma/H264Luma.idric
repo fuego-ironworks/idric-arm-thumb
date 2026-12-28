@@ -24,12 +24,14 @@ axial picture index step = round_halfwords_to_bytes (six_tap picture index step)
 %inline
 diagonal : ByteBuffer → Bits32 → Bits32 → ByteBlock
 diagonal picture index stride =
-  let outside = add_long_halfwords (six_tap picture (index − 2 × stride) 1)
-                                   (six_tap picture (index + 3 × stride) 1)
-      inside = add_long_halfwords (six_tap picture (index − stride) 1)
-                                  (six_tap picture (index + 2 × stride) 1)
-      centre = add_long_halfwords (six_tap picture index 1)
-                                  (six_tap picture (index + stride) 1)
+  let top = index − 2 × stride
+      above = index − stride
+      below = index + stride
+      lower = index + 2 × stride
+      bottom = index + 3 × stride
+      outside = add_long_halfwords (six_tap picture top 1) (six_tap picture bottom 1)
+      inside = add_long_halfwords (six_tap picture above 1) (six_tap picture lower 1)
+      centre = add_long_halfwords (six_tap picture index 1) (six_tap picture below 1)
       weighted = add_words (subtract_words outside (scale_words inside 5))
                            (scale_words centre 20)
   in round_words_to_bytes weighted 10
