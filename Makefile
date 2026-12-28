@@ -308,13 +308,20 @@ H264_OUTPUT := build/exec/h264
 H264_FLAGS := -march=armv7-a -mthumb -mfpu=neon -mfloat-abi=softfp
 H264_LINK := $(ARM_CLANG) --target=$(ARM_EXEC_TARGET) $(H264_FLAGS) -fuse-ld=lld -nostdlib -static -Wl,-e,_start -Wl,--no-dynamic-linker
 
-.PHONY: h264-test h264-reject
+.PHONY: h264-test h264-reject h264-source
 verify: h264-test
 
-$(H264_OUTPUT).arm-thumb.S: $(DRIVER) $(H264_EXAMPLE)/H264Luma.idric
+# A backend diagnostic alone can also be produced for a frontend hole.
+# Check the positive and negative programs independently before lowering.
+h264-source: $(DRIVER)
+	IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" $(IDRIC) --source-dir $(H264_EXAMPLE) --check $(H264_EXAMPLE)/H264Luma.idric
+	IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" $(IDRIC) --source-dir tests/source --check tests/source/InvalidPackedShift.idric
+	IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" $(IDRIC) --source-dir tests/source --check tests/source/InvalidPackedArgument.idric
+
+$(H264_OUTPUT).arm-thumb.S: $(DRIVER) $(H264_EXAMPLE)/H264Luma.idric | h264-source
 	IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" ./$(DRIVER) --cg arm-thumb --source-dir $(H264_EXAMPLE) $(H264_EXAMPLE)/H264Luma.idric -o h264
 
-h264-reject: $(DRIVER)
+h264-reject: h264-source
 	@rm -f $(H264_OUTPUT)-bad-shift.arm-thumb.S $(H264_OUTPUT)-bad-argument.arm-thumb.S
 	! IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" ./$(DRIVER) --cg arm-thumb --source-dir tests/source tests/source/InvalidPackedShift.idric -o h264-bad-shift > $(H264_OUTPUT)-bad-shift.log 2>&1
 	grep -F 'Invalid packed narrowing shift for Halfwords: 9' $(H264_OUTPUT)-bad-shift.log

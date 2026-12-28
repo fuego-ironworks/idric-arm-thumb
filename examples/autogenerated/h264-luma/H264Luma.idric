@@ -7,9 +7,9 @@ import RendererPrimitives
 %inline
 six_tap : ByteBuffer → Bits32 → Bits32 → HalfwordBlock
 six_tap picture index step =
-  let outside = add_long_bytes (load_bytes picture (index − 2 × step))
+  let outside = add_long_bytes (load_bytes picture (index - 2 × step))
                                (load_bytes picture (index + 3 × step))
-      inside = add_long_bytes (load_bytes picture (index − step))
+      inside = add_long_bytes (load_bytes picture (index - step))
                               (load_bytes picture (index + 2 × step))
       centre = add_long_bytes (load_bytes picture index)
                               (load_bytes picture (index + step))
@@ -24,8 +24,8 @@ axial picture index step = round_halfwords_to_bytes (six_tap picture index step)
 %inline
 diagonal : ByteBuffer → Bits32 → Bits32 → ByteBlock
 diagonal picture index stride =
-  let top = index − 2 × stride
-      above = index − stride
+  let top = index - 2 × stride
+      above = index - stride
       below = index + stride
       lower = index + 2 × stride
       bottom = index + 3 × stride

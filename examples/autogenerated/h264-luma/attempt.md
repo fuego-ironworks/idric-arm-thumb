@@ -53,6 +53,22 @@ rounding from the 16-bit narrowing must yield a full-length different
 result. Invalid narrowing counts and packed input arguments must fail
 without emitting assembly. No C fallback.
 
+## Local execution
+
+`make h264-test` passed with both the pinned Idriç and e9262d6d3 on
+the build host. Clang 19.1.7 produced identical Android ARM objects
+(26,244 bytes) from both assembly outputs. QEMU 10.0.13 with the
+Cortex-A9 model matched all 4,096 bytes. Omitting the rounding on
+the 16-bit path changed 906 output bytes. An independent source change
+to the centre weight (20 to 19) changed 3,008 bytes.
+
+Two earlier attempts explain details in the program. Substituting row
+addresses inside every inlined tap exceeded the 256-local limit. Sharing
+the five offsets keeps the largest frame at 1,832 bytes. The pinned
+compiler rejected Unicode minus as an undefined name, so subtraction
+uses its accepted ASCII spelling. Before checking backend diagnostics
+we require the frontend to accept all three source fixtures.
+
 ## Remaining language work
 
 The first interface gap is carrying the readable bounds of a strided
