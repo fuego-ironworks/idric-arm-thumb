@@ -101,18 +101,6 @@ parse_source_signature result_type = do
   Right ([], result_representation)
 
 private
-is_scalar_result : Representation -> Bool
-is_scalar_result Float32 = True
-is_scalar_result Bits8Value = True
-is_scalar_result Float16Value = True
-is_scalar_result E4M3Value = True
-is_scalar_result E5M2Value = True
-is_scalar_result E3M2Value = True
-is_scalar_result OotomoE5M3Value = True
-is_scalar_result OotomoEncodingValue = True
-is_scalar_result _ = False
-
-private
 resolve_export_abi :
   {auto c : Ref Ctxt Defs} -> (Name, String) -> Core ExportABI
 resolve_export_abi (internal_name, external_symbol) = do

@@ -4,7 +4,7 @@ The backend test suite is layered so failures point at the contract that broke.
 
 - `make source-test` — typecheck the backend and verify source-ABI rejection diagnostics.
 - `make lowering-test` — compile real `.idric` fixtures and inspect required Thumb/VFP lowering.
-- `make assembly-test` — assemble Android-target ELF32 ARM objects and inspect ABI attributes, symbols, and undefined references.
+- `make assembly-test` — assemble Android-target ELF32 ARM objects and inspect ABI attributes, symbols, and undefined references. A deliberately unresolved word must fail the same empty-output test and identify the missing symbol.
 - `make semantic-test` — link generated assembly into a no-libc ARM executable and execute it under QEMU with exact Float32 bit checks.
 - `make determinism-test` — compile the same fixture twice and require byte-identical emitted assembly.
 - `make test` / `make verify` — run the complete suite.
@@ -26,14 +26,24 @@ Exact Float32 checks currently include ordinary arithmetic, signed zero, exact f
 - `fp8_oracle.S` constructs expected binary32 words independently of the
   backend. It checks all 512 signed codes, 502 finite encodes, and the
   exact midpoint and both binary32 neighbors at 498 signed boundaries.
-  It also checks finite overflow, subnormal underflow and special values.
+  It also checks finite overflow, subnormal underflow and all eight
+  NaN re-encodings.
+- The same oracle calls each ordinary signed operator for every finite
+  ordered input pair, including both signs of zero. That gives 64,516
+  E4M3 pairs and 61,504 E5M2 pairs, or 504,080 calls. Both paths use
+  VFP for the one binary32 operation. The reference decodes from the
+  table and binary-searches adjacent midpoints for the nearest result,
+  independently of the compiler's conversion routines.
 
-`make fp8-mutations` runs both clean programs, then separately corrupts
-source addition, midpoint handling, E4M3 NaN decoding, finite overflow
-and storage refusal. Each copy must link and exit at the expected check
-(21, 4, 6, 8 and 40 respectively). `make verify` includes this target.
+`make fp8-mutations` runs both clean programs and builds a second compiler
+in an isolated directory. Only ordinary E4M3 addition is redirected to
+subtraction. The renderer selftest must still pass, while the ordinary
+source test must exit at check 21. Five separate edits to emitted code
+break midpoint handling, E4M3 and E5M2 NaN decoding, finite overflow and
+storage refusal. Each copy must link and exit at its intended check
+(4, 6, 16, 8 and 40 respectively). `make verify` includes this target.
 The workflow additionally compiles the source acceptance helper, which
-requires fresh output for the positive case and checks four rejection
+requires fresh output for the positive case and checks six rejection
 diagnostics, nonzero status and absence of assembly.
 
 ## E3M2 observational residual measurements

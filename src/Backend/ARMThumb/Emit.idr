@@ -267,18 +267,6 @@ validate_arguments function (argument :: rest) = do
   validate_arguments function rest
 
 private
-is_scalar_result : Representation -> Bool
-is_scalar_result Float32 = True
-is_scalar_result Bits8Value = True
-is_scalar_result Float16Value = True
-is_scalar_result E4M3Value = True
-is_scalar_result E5M2Value = True
-is_scalar_result E3M2Value = True
-is_scalar_result OotomoE5M3Value = True
-is_scalar_result OotomoEncodingValue = True
-is_scalar_result _ = False
-
-private
 validate_leaf_for_emission : LeafFunction -> Either String ()
 validate_leaf_for_emission function = do
   _ <- validate_external_symbol function.external_symbol

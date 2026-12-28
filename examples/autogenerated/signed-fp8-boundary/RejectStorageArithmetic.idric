@@ -1,0 +1,10 @@
+module RejectStorageArithmetic
+
+import RendererPrimitives
+
+%export "arm-thumb:reject_storage_arithmetic"
+reject_storage_arithmetic : OotomoE5M3 → OotomoE5M3 → OotomoE5M3
+reject_storage_arithmetic left right = left + right
+
+main : IO ()
+main = pure ()

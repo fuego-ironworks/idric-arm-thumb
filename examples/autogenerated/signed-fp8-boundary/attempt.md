@@ -23,10 +23,16 @@ E5M2. They include (x + h) + h with h equal to half the spacing at 1.
 Rounding at each operation leaves 1 unchanged. Rounding only once moves
 one code above 1.
 
-A function returning E4M3 cannot return an E5M2 or OotomoE5M3 value. A historical Prelude E5M3 parameter must
-produce the named ambiguity diagnostic before any ARM assembly is emitted.
+A function returning E4M3 cannot return an E5M2 or OotomoE5M3 value.
+A historical Prelude E5M3 parameter must produce the named ambiguity
+diagnostic before any ARM assembly is emitted.
 
-The four negative `.idric` fixtures deliberately violate these boundaries. The
+Two further tests exercise distinct refusals. A test-local UE5M3 wrapper
+around Bits8 has type UE5M3 → UE5M3 at the export and must be rejected by
+the ABI. It supplies no PTX implementation. A proposed OotomoE5M3 →
+OotomoE5M3 → OotomoE5M3 addition must fail to find a Num instance.
+
+The six negative `.idric` fixtures deliberately violate these boundaries. The
 positive control is the existing checked `examples/Scalars.idric`, including
 the signed E4M3/E5M2 source arithmetic exports and explicit storage exports.
 
@@ -52,7 +58,10 @@ The required `verify` workflow checks out the actual PR head, compiles this
 helper with the pinned compiler, then runs the positive and negative source
 controls. Its logs are the execution evidence, not this attempt record.
 The source-to-Thumb and QEMU tests run first, including checks of the
-ordinary operators, independent codebooks and deliberately broken copies.
+ordinary operators on every finite pair, independent codebooks and
+deliberately broken copies. The substitution test rebuilds the compiler
+with only the E4M3 Prelude addition rule changed to subtraction and asks
+the original renderer test and the ordinary source test to distinguish it.
 
 The first compiled rejection helper exposed a historical driver failure:
 an output-generation UserError could be printed while the process exited zero.

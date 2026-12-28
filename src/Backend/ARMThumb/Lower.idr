@@ -642,18 +642,6 @@ resolve_function symbol argument_variables result_variable result_representation
     (MkLeafFunction symbol arguments instructions result
       (aligned_frame_bytes state.next_slot))
 
-private
-is_scalar_result : Representation -> Bool
-is_scalar_result Float32 = True
-is_scalar_result Bits8Value = True
-is_scalar_result Float16Value = True
-is_scalar_result E4M3Value = True
-is_scalar_result E5M2Value = True
-is_scalar_result E3M2Value = True
-is_scalar_result OotomoE5M3Value = True
-is_scalar_result OotomoEncodingValue = True
-is_scalar_result _ = False
-
 ||| Validate and lower one exported ANF function into representation-tagged IR.
 public export
 lower_leaf :

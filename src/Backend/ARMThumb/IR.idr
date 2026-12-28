@@ -18,6 +18,19 @@ data Representation
   | Float32
   | Float32Pointer
 
+||| One result policy for source admission, ANF lowering and final emission.
+public export
+is_scalar_result : Representation -> Bool
+is_scalar_result Float32 = True
+is_scalar_result Bits8Value = True
+is_scalar_result Float16Value = True
+is_scalar_result E4M3Value = True
+is_scalar_result E5M2Value = True
+is_scalar_result E3M2Value = True
+is_scalar_result OotomoE5M3Value = True
+is_scalar_result OotomoEncodingValue = True
+is_scalar_result _ = False
+
 public export
 Eq Representation where
   Word32 == Word32 = True

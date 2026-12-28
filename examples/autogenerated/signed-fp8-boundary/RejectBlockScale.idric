@@ -1,0 +1,14 @@
+module RejectBlockScale
+
+import RendererPrimitives
+
+-- A nominal block-scale input, with no numerical operations.
+-- Even an identity function must not gain a signed FP8 ABI.
+data UE5M3 = ScaleByte Bits8
+
+%export "arm-thumb:reject_block_scale"
+reject_block_scale : UE5M3 → UE5M3
+reject_block_scale value = value
+
+main : IO ()
+main = pure ()

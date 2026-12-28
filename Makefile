@@ -30,8 +30,16 @@ DETERMINISM_B := build/exec/determinism-b.arm-thumb.S
 
 .PHONY: check-compiler check driver print-ascii print-ascii-test examples inspect \
 	reject reject-invalid-int reject-too-many-args reject-invalid-result assemble abi \
-	semantic scalar-semantic fp8-semantic fp8-mutations determinism source-test lowering-test assembly-test semantic-test \
+	semantic scalar-semantic fp8-semantic fp8-mutations fp8-lowering-mutation determinism source-test lowering-test assembly-test semantic-test \
 	determinism-test numerical-test branching-spec-test e3m2-observe ootomo_e5m3-observe test verify clean
+
+# Keep the nm command separate so a tool error fails even the negative case.
+# A named control must fail the same emptiness test and expose that symbol.
+define check_symbols
+	$(NM) -u $(1) > $(1).undefined
+	$(if $(2),! )test ! -s $(1).undefined
+	$(if $(2),grep -w '$(2)' $(1).undefined)
+endef
 
 check-compiler:
 	@$(IDRIC) --version | grep -q '$(IDRIC_REVISION)' || { \
@@ -66,8 +74,7 @@ print-ascii-test: check-compiler $(PRINT_ASCII_EXEC)
 	readelf -h $(PRINT_ASCII_EXEC) | grep -q 'Machine:.*ARM'
 	readelf -A $(PRINT_ASCII_EXEC) | grep -q 'Tag_THUMB_ISA_use: Thumb-2'
 	readelf -sW $(PRINT_ASCII_EXEC) | grep -q '_start'
-	$(NM) -u $(PRINT_ASCII_EXEC) > $(PRINT_ASCII_EXEC).undefined
-	@test ! -s $(PRINT_ASCII_EXEC).undefined
+	$(call check_symbols,$(PRINT_ASCII_EXEC))
 	@set -e; \
 	$(QEMU_ARM) -cpu cortex-a9 $(PRINT_ASCII_EXEC) > $(PRINT_ASCII_STDOUT); \
 	printf 'x' > $(PRINT_ASCII_EXPECTED); \
@@ -190,12 +197,12 @@ abi: assemble
 	readelf -sW $(SCALARS_OBJECT) | grep -q 'float16_add_test'
 	readelf -sW $(SCALARS_OBJECT) | grep -q 'e4m3_add_test'
 	readelf -sW $(SCALARS_OBJECT) | grep -q 'ootomo_e5m3_to_f32_test'
-	$(NM) -u $(AFFINE_OBJECT) > $(AFFINE_OBJECT).undefined
-	@test ! -s $(AFFINE_OBJECT).undefined
-	$(NM) -u $(OPERATIONS_OBJECT) > $(OPERATIONS_OBJECT).undefined
-	@test ! -s $(OPERATIONS_OBJECT).undefined
-	$(NM) -u $(SCALARS_OBJECT) > $(SCALARS_OBJECT).undefined
-	@test ! -s $(SCALARS_OBJECT).undefined
+	$(call check_symbols,$(AFFINE_OBJECT))
+	$(call check_symbols,$(OPERATIONS_OBJECT))
+	$(call check_symbols,$(SCALARS_OBJECT))
+	printf '%s\n' '.word deliberately_unresolved' | $(ARM_CLANG) --target=$(ARM_TARGET) \
+		-c -x assembler - -o build/exec/unresolved.o
+	$(call check_symbols,build/exec/unresolved.o,deliberately_unresolved)
 
 $(SELFTEST): $(AFFINE_ASSEMBLY) $(OPERATIONS_ASSEMBLY) tests/arm/backend_selftest.S
 	$(ARM_CLANG) --target=$(ARM_EXEC_TARGET) -fuse-ld=lld -nostdlib -static \
@@ -230,8 +237,31 @@ fp8-semantic: build/exec/fp8-source build/exec/fp8-oracle
 	$(QEMU_ARM) -cpu cortex-a9 build/exec/fp8-source
 	$(QEMU_ARM) -cpu cortex-a9 build/exec/fp8-oracle
 
-# Break one property in a disposable copy. Require a changed, linkable
-# program and the precise assertion exit, including for the source-only bug.
+# A code generator with only the ordinary E4M3 addition rule changed
+# must still pass the renderer tests and fail the source test at exit 21.
+override LOWERING_COPY := build/fp8-wrong-add
+# Treat the isolated build as a single job. A dry run has no copy to enter.
+COPY_MAKE = $(MAKE) -j1
+LOWERING_SOURCE := src/Backend/ARMThumb/Lower.idr
+COPY_IDRIC := $(if $(findstring /,$(IDRIC)),$(abspath $(IDRIC)),$(IDRIC))
+
+fp8-lowering-mutation: fp8-semantic
+	rm -rf $(LOWERING_COPY)
+	mkdir -p $(LOWERING_COPY)/examples
+	cp -R src Makefile backend.ipkg $(LOWERING_COPY)/
+	cp examples/Scalars.idric $(LOWERING_COPY)/examples/
+	sed '/low_precision_source_name "e4m3_add"/s/AddNarrow/SubtractNarrow/' \
+		$(LOWERING_SOURCE) > $(LOWERING_COPY)/$(LOWERING_SOURCE)
+	@! cmp -s $(LOWERING_SOURCE) $(LOWERING_COPY)/$(LOWERING_SOURCE)
+	$(COPY_MAKE) -C $(LOWERING_COPY) IDRIC="$(COPY_IDRIC)" $(SCALARS_ASSEMBLY)
+	$(FP8_LINK) $(LOWERING_COPY)/$(SCALARS_ASSEMBLY) tests/arm/scalar_selftest.S -o $(LOWERING_COPY)/renderer
+	$(QEMU_ARM) -cpu cortex-a9 $(LOWERING_COPY)/renderer
+	$(FP8_LINK) $(LOWERING_COPY)/$(SCALARS_ASSEMBLY) tests/arm/fp8_source.S -o $(LOWERING_COPY)/source
+	@status=0; $(QEMU_ARM) -cpu cortex-a9 $(LOWERING_COPY)/source || status=$$?; \
+	echo "fault-source-add exited $$status (expected 21)"; test "$$status" -eq 21
+
+# For the conversion faults, change a copy of the generated assembly.
+# Require a changed, linkable program and the precise assertion exit.
 comma := ,
 define reject_mutation
 	sed -E '$(2)' $(SCALARS_ASSEMBLY) > build/exec/fault-$(1).S
@@ -241,10 +271,10 @@ define reject_mutation
 	echo "fault-$(1) exited $$status (expected $(4))"; test "$$status" -eq $(4)
 endef
 
-fp8-mutations: fp8-semantic
-	$(call reject_mutation,source-add,/^e4m3_source_add_test:/$(comma)/\.size +e4m3_source_add_test/s/vadd\.f32/vsub.f32/,source,21)
+fp8-mutations: fp8-lowering-mutation
 	$(call reject_mutation,ties,s/beq +(\.Lscalar_encode_(normal|sub)_rounded)/b \1/,oracle,4)
 	$(call reject_mutation,nan,/^\.Lscalar_decode_e4_nan:/$(comma)/pop\.w/s/0x7fc0/0x7f80/,oracle,6)
+	$(call reject_mutation,e5-nan,/^\.Lscalar_decode_ieee_special:/$(comma)/^\.Lscalar_decode_special_finish:/s/(orr\.w +r0.*)r1/\1r0/,oracle,16)
 	$(call reject_mutation,overflow,s/bgt +\.Lscalar_encode_overflow/bgt .Lscalar_encode_zero/,oracle,8)
 	$(call reject_mutation,storage,s/bhs +\.Lscalar_ootomo_refused/nop/,source,40)
 
