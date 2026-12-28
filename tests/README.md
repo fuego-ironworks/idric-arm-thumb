@@ -14,6 +14,28 @@ The backend test suite is layered so failures point at the contract that broke.
 Exact Float32 checks currently include ordinary arithmetic, signed zero, exact fractional/negative results, buffer loads, identity/unused arguments, and the four-register one-word softfp argument boundary. NaN payload behavior is intentionally not asserted until that bit-level contract is specified.
 
 
+## Signed FP8 and positive-only storage
+
+`make fp8-semantic` runs two freestanding Thumb programs under QEMU.
+
+- `fp8_source.S` calls ordinary source operators separately from the
+  renderer primitives. Two consecutive additions of half a step at one
+  distinguish rounding after each operation from a final cast. The test
+  also checks all 256 unsigned storage midpoints and rejects invalid
+  inputs, including zero produced by subtracting equal values.
+- `fp8_oracle.S` constructs expected binary32 words independently of the
+  backend. It checks all 512 signed codes, 502 finite encodes, and the
+  exact midpoint and both binary32 neighbors at 498 signed boundaries.
+  It also checks finite overflow, subnormal underflow and special values.
+
+`make fp8-mutations` runs both clean programs, then separately corrupts
+source addition, midpoint handling, E4M3 NaN decoding, finite overflow
+and storage refusal. Each copy must link and exit at the expected check
+(21, 4, 6, 8 and 40 respectively). `make verify` includes this target.
+The workflow additionally compiles the source acceptance helper, which
+requires fresh output for the positive case and checks four rejection
+diagnostics, nonzero status and absence of assembly.
+
 ## E3M2 observational residual measurements
 
 `make e3m2-observe` executes E3M2 arithmetic in the generated Thumb program and

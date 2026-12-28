@@ -225,6 +225,8 @@ validate_instruction function (NarrowToFloat32 format destination value) = do
   expect_representation "Narrow conversion result" Float32 destination
   expect_representation "Narrow conversion operand"
     (format_representation format) value
+validate_instruction function (Float32ToNarrow OotomoE5M3 destination value) =
+  Left "OotomoE5M3 encoding must return a checked OotomoE5M3Encoding word"
 validate_instruction function (Float32ToNarrow format destination value) = do
   validate_local_home function destination
   validate_local_home function value
@@ -239,7 +241,7 @@ validate_instruction function (NarrowBinary format operation destination left ri
   expect_representation "Narrow binary result" representation destination
   expect_representation "Narrow binary left operand" representation left
   expect_representation "Narrow binary right operand" representation right
-  if format == OotomoE5M3
+  if format == OotomoE5M3 || format == OotomoEncoding
     then Left "Ootomo-Naruse OotomoE5M3 defines storage conversion, not arithmetic"
     else Right ()
 validate_instruction function (Bits8Binary operation destination left right) = do
@@ -273,6 +275,7 @@ is_scalar_result E4M3Value = True
 is_scalar_result E5M2Value = True
 is_scalar_result E3M2Value = True
 is_scalar_result OotomoE5M3Value = True
+is_scalar_result OotomoEncodingValue = True
 is_scalar_result _ = False
 
 private

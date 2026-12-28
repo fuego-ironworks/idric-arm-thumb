@@ -4,6 +4,7 @@ ARM_CLANG ?= clang
 ARM_TARGET ?= armv7a-linux-androideabi21
 ARM_EXEC_TARGET ?= armv7a-linux-gnueabihf
 QEMU_ARM ?= qemu-arm
+NM ?= nm
 
 BACKEND_SOURCES := $(wildcard src/Backend/ARMThumb/*.idr) src/RendererPrimitives.idr backend.ipkg
 DRIVER := build/exec/idric-arm-thumb
@@ -29,7 +30,7 @@ DETERMINISM_B := build/exec/determinism-b.arm-thumb.S
 
 .PHONY: check-compiler check driver print-ascii print-ascii-test examples inspect \
 	reject reject-invalid-int reject-too-many-args reject-invalid-result assemble abi \
-	semantic scalar-semantic determinism source-test lowering-test assembly-test semantic-test \
+	semantic scalar-semantic fp8-semantic fp8-mutations determinism source-test lowering-test assembly-test semantic-test \
 	determinism-test numerical-test branching-spec-test e3m2-observe ootomo_e5m3-observe test verify clean
 
 check-compiler:
@@ -65,7 +66,8 @@ print-ascii-test: check-compiler $(PRINT_ASCII_EXEC)
 	readelf -h $(PRINT_ASCII_EXEC) | grep -q 'Machine:.*ARM'
 	readelf -A $(PRINT_ASCII_EXEC) | grep -q 'Tag_THUMB_ISA_use: Thumb-2'
 	readelf -sW $(PRINT_ASCII_EXEC) | grep -q '_start'
-	@test -z "$$(nm -u $(PRINT_ASCII_EXEC))"
+	$(NM) -u $(PRINT_ASCII_EXEC) > $(PRINT_ASCII_EXEC).undefined
+	@test ! -s $(PRINT_ASCII_EXEC).undefined
 	@set -e; \
 	$(QEMU_ARM) -cpu cortex-a9 $(PRINT_ASCII_EXEC) > $(PRINT_ASCII_STDOUT); \
 	printf 'x' > $(PRINT_ASCII_EXPECTED); \
@@ -85,7 +87,7 @@ $(OPERATIONS_ASSEMBLY): $(DRIVER) examples/Operations.idric
 		./$(DRIVER) --cg arm-thumb --source-dir examples examples/Operations.idric -o operations
 
 $(SCALARS_ASSEMBLY): $(DRIVER) examples/Scalars.idric
-	IDRIS2_PATH="$(CURDIR)/build/ttc:${IDRIS2_PATH}" \
+	IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" \
 		./$(DRIVER) --cg arm-thumb --source-dir examples examples/Scalars.idric -o scalars
 
 examples: $(AFFINE_ASSEMBLY) $(OPERATIONS_ASSEMBLY) $(SCALARS_ASSEMBLY)
@@ -132,27 +134,27 @@ inspect: examples
 
 reject-invalid-int: $(DRIVER) tests/source/InvalidInt.idric
 	@rm -f build/exec/invalid_int.arm-thumb.S
-	@IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" \
+	@! IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" \
 		./$(DRIVER) --cg arm-thumb --source-dir tests/source \
-		tests/source/InvalidInt.idric -o invalid_int > $(INVALID_INT_LOG) 2>&1 || true
+		tests/source/InvalidInt.idric -o invalid_int > $(INVALID_INT_LOG) 2>&1
 	grep -q 'arm-thumb rejected source ABI' $(INVALID_INT_LOG)
 	grep -q 'unsupported source primitive type' $(INVALID_INT_LOG)
 	@test ! -e build/exec/invalid_int.arm-thumb.S
 
 reject-too-many-args: $(DRIVER) tests/source/TooManyArgs.idric
 	@rm -f build/exec/too_many_args.arm-thumb.S
-	@IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" \
+	@! IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" \
 		./$(DRIVER) --cg arm-thumb --source-dir tests/source \
-		tests/source/TooManyArgs.idric -o too_many_args > $(TOO_MANY_ARGS_LOG) 2>&1 || true
+		tests/source/TooManyArgs.idric -o too_many_args > $(TOO_MANY_ARGS_LOG) 2>&1
 	grep -q 'arm-thumb rejected source ABI' $(TOO_MANY_ARGS_LOG)
 	grep -q 'more than four one-word arguments' $(TOO_MANY_ARGS_LOG)
 	@test ! -e build/exec/too_many_args.arm-thumb.S
 
 reject-invalid-result: $(DRIVER) tests/source/InvalidResult.idric
 	@rm -f build/exec/invalid_result.arm-thumb.S
-	@IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" \
+	@! IDRIS2_PATH="$(CURDIR)/build/ttc:$${IDRIS2_PATH}" \
 		./$(DRIVER) --cg arm-thumb --source-dir tests/source \
-		tests/source/InvalidResult.idric -o invalid_result > $(INVALID_RESULT_LOG) 2>&1 || true
+		tests/source/InvalidResult.idric -o invalid_result > $(INVALID_RESULT_LOG) 2>&1
 	grep -q 'arm-thumb rejected source ABI' $(INVALID_RESULT_LOG)
 	grep -q 'result must be a supported scalar value' $(INVALID_RESULT_LOG)
 	@test ! -e build/exec/invalid_result.arm-thumb.S
@@ -188,9 +190,12 @@ abi: assemble
 	readelf -sW $(SCALARS_OBJECT) | grep -q 'float16_add_test'
 	readelf -sW $(SCALARS_OBJECT) | grep -q 'e4m3_add_test'
 	readelf -sW $(SCALARS_OBJECT) | grep -q 'ootomo_e5m3_to_f32_test'
-	@test -z "$(nm -u $(AFFINE_OBJECT))"
-	@test -z "$(nm -u $(OPERATIONS_OBJECT))"
-	@test -z "$(nm -u $(SCALARS_OBJECT))"
+	$(NM) -u $(AFFINE_OBJECT) > $(AFFINE_OBJECT).undefined
+	@test ! -s $(AFFINE_OBJECT).undefined
+	$(NM) -u $(OPERATIONS_OBJECT) > $(OPERATIONS_OBJECT).undefined
+	@test ! -s $(OPERATIONS_OBJECT).undefined
+	$(NM) -u $(SCALARS_OBJECT) > $(SCALARS_OBJECT).undefined
+	@test ! -s $(SCALARS_OBJECT).undefined
 
 $(SELFTEST): $(AFFINE_ASSEMBLY) $(OPERATIONS_ASSEMBLY) tests/arm/backend_selftest.S
 	$(ARM_CLANG) --target=$(ARM_EXEC_TARGET) -fuse-ld=lld -nostdlib -static \
@@ -212,6 +217,36 @@ $(SCALAR_SELFTEST): $(SCALARS_ASSEMBLY) tests/arm/scalar_selftest.S
 scalar-semantic: $(SCALAR_SELFTEST)
 	file $(SCALAR_SELFTEST) | grep -q 'ELF 32-bit.*ARM'
 	$(QEMU_ARM) -cpu cortex-a9 $(SCALAR_SELFTEST)
+
+# Both programs link only the generated exports and a freestanding test.
+FP8_LINK = $(ARM_CLANG) --target=$(ARM_EXEC_TARGET) -fuse-ld=lld -nostdlib -static \
+	-march=armv7-a -mthumb -mfpu=vfpv3-d16 -mfloat-abi=softfp \
+	-Wl,-e,_start -Wl,--no-dynamic-linker
+
+build/exec/fp8-%: $(SCALARS_ASSEMBLY) tests/arm/fp8_%.S
+	$(FP8_LINK) $^ -o $@
+
+fp8-semantic: build/exec/fp8-source build/exec/fp8-oracle
+	$(QEMU_ARM) -cpu cortex-a9 build/exec/fp8-source
+	$(QEMU_ARM) -cpu cortex-a9 build/exec/fp8-oracle
+
+# Break one property in a disposable copy. Require a changed, linkable
+# program and the precise assertion exit, including for the source-only bug.
+comma := ,
+define reject_mutation
+	sed -E '$(2)' $(SCALARS_ASSEMBLY) > build/exec/fault-$(1).S
+	@! cmp -s $(SCALARS_ASSEMBLY) build/exec/fault-$(1).S
+	$(FP8_LINK) build/exec/fault-$(1).S tests/arm/fp8_$(3).S -o build/exec/fault-$(1)
+	@status=0; $(QEMU_ARM) -cpu cortex-a9 build/exec/fault-$(1) || status=$$?; \
+	echo "fault-$(1) exited $$status (expected $(4))"; test "$$status" -eq $(4)
+endef
+
+fp8-mutations: fp8-semantic
+	$(call reject_mutation,source-add,/^e4m3_source_add_test:/$(comma)/\.size +e4m3_source_add_test/s/vadd\.f32/vsub.f32/,source,21)
+	$(call reject_mutation,ties,s/beq +(\.Lscalar_encode_(normal|sub)_rounded)/b \1/,oracle,4)
+	$(call reject_mutation,nan,/^\.Lscalar_decode_e4_nan:/$(comma)/pop\.w/s/0x7fc0/0x7f80/,oracle,6)
+	$(call reject_mutation,overflow,s/bgt +\.Lscalar_encode_overflow/bgt .Lscalar_encode_zero/,oracle,8)
+	$(call reject_mutation,storage,s/bhs +\.Lscalar_ootomo_refused/nop/,source,40)
 
 $(E3M2_OBSERVER): $(SCALARS_ASSEMBLY) tests/arm/e3m2_observer.S
 	$(ARM_CLANG) --target=$(ARM_EXEC_TARGET) -fuse-ld=lld -nostdlib -static \
@@ -255,9 +290,7 @@ assembly-test: abi
 semantic-test: semantic
 determinism-test: determinism
 
-# Preserve the broader numerical suite, but do not let it block the first
-# executable-program milestone while its inherited failures are being repaired.
-numerical-test: scalar-semantic e3m2-observe ootomo_e5m3-observe source-test lowering-test assembly-test semantic-test determinism-test
+numerical-test: scalar-semantic fp8-mutations e3m2-observe ootomo_e5m3-observe source-test lowering-test assembly-test semantic-test determinism-test
 
 # The boring green gate: one real Idriç source program, one Thumb executable,
 # exact one-byte observable behavior.

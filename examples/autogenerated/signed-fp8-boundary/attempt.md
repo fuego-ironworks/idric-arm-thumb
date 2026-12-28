@@ -12,11 +12,21 @@ E5M3 compatibility alias at the ARM ABI.
 
 Required signatures include E4M3 → E4M3, E5M2 → E5M2,
 OotomoE5M3 → RendererPrimitives.Float32, and
-RendererPrimitives.Float32 → OotomoE5M3. A function returning E4M3 cannot
-return an E5M2 or OotomoE5M3 value. A historical Prelude E5M3 parameter must
+RendererPrimitives.Float32 → OotomoE5M3Encoding. The latter is a checked
+word. Payloads 0 through 255 preserve every storage code, and 256 signals
+that the input was outside [2⁻¹⁵, 2¹⁷). Observation has type
+OotomoE5M3Encoding → RendererPrimitives.Float32 and yields quiet NaN on
+refusal. A checked word cannot be passed directly to the raw byte decoder.
+
+The source arithmetic probes have type F → F → F for each of E4M3 and
+E5M2. They include (x + h) + h with h equal to half the spacing at 1.
+Rounding at each operation leaves 1 unchanged. Rounding only once moves
+one code above 1.
+
+A function returning E4M3 cannot return an E5M2 or OotomoE5M3 value. A historical Prelude E5M3 parameter must
 produce the named ambiguity diagnostic before any ARM assembly is emitted.
 
-The three `.idric` fixtures deliberately violate these boundaries. The
+The four negative `.idric` fixtures deliberately violate these boundaries. The
 positive control is the existing checked `examples/Scalars.idric`, including
 the signed E4M3/E5M2 source arithmetic exports and explicit storage exports.
 
@@ -41,7 +51,8 @@ fixed stderr-to-stdout capture. No authored shell procedure is supplied.
 The required `verify` workflow checks out the actual PR head, compiles this
 helper with the pinned compiler, then runs the positive and negative source
 controls. Its logs are the execution evidence, not this attempt record.
-The inherited source-to-Thumb and QEMU scalar tests still run afterward.
+The source-to-Thumb and QEMU tests run first, including checks of the
+ordinary operators, independent codebooks and deliberately broken copies.
 
 The first compiled rejection helper exposed a historical driver failure:
 an output-generation UserError could be printed while the process exited zero.

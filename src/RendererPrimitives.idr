@@ -17,6 +17,11 @@ data Float32 : Type where [external]
 export
 data OotomoE5M3 : Type where [external]
 
+||| Checked one-word result. Codes 0..255 are payloads and 256 means refusal.
+||| A rejected result has no storage byte. Observation returns quiet NaN.
+export
+data OotomoE5M3Encoding : Type where [external]
+
 ||| Caller-owned contiguous Float32 memory. The backend assumes a non-null,
 ||| suitably aligned pointer and an in-bounds Int32 index at the FFI boundary.
 export
@@ -45,7 +50,8 @@ export %extern float32_to_e5m2 : Float32 -> E5M2
 export %extern e3m2_to_float32 : E3M2 -> Float32
 export %extern float32_to_e3m2 : Float32 -> E3M2
 export %extern ootomo_e5m3_to_float32 : OotomoE5M3 -> Float32
-export %extern float32_to_ootomo_e5m3 : Float32 -> OotomoE5M3
+export %extern float32_to_ootomo_e5m3 : Float32 -> OotomoE5M3Encoding
+export %extern observe_ootomo_e5m3_encoding : OotomoE5M3Encoding -> Float32
 
 -- Arithmetic on Float16/E4M3/E5M2/E3M2 is explicitly widen-to-Float32,
 -- compute once in Float32, then round back to the destination format.
