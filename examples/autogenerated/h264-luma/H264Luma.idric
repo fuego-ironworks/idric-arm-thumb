@@ -1,0 +1,122 @@
+module H264Luma
+
+import RendererPrimitives
+
+-- H.264 §8.4.2.2.1. Each lane predicts one of eight adjacent columns.
+-- A step of one filters a row. A step of stride filters a column.
+%inline
+six_tap : ByteBuffer → Bits32 → Bits32 → HalfwordBlock
+six_tap picture index step =
+  let outside = add_long_bytes (load_bytes picture (index - 2 × step))
+                               (load_bytes picture (index + 3 × step))
+      inside = add_long_bytes (load_bytes picture (index - step))
+                              (load_bytes picture (index + 2 × step))
+      centre = add_long_bytes (load_bytes picture index)
+                              (load_bytes picture (index + step))
+  in add_halfwords (subtract_halfwords outside (scale_halfwords inside 5))
+                   (scale_halfwords centre 20)
+
+%inline
+axial : ByteBuffer → Bits32 → Bits32 → ByteBlock
+axial picture index step = round_halfwords_to_bytes (six_tap picture index step) 5
+
+-- Horizontal sums are signed. Never normalize or clip between passes.
+%inline
+diagonal : ByteBuffer → Bits32 → Bits32 → ByteBlock
+diagonal picture index stride =
+  let top = index - 2 × stride
+      above = index - stride
+      below = index + stride
+      lower = index + 2 × stride
+      bottom = index + 3 × stride
+      outside = add_long_halfwords (six_tap picture top 1) (six_tap picture bottom 1)
+      inside = add_long_halfwords (six_tap picture above 1) (six_tap picture lower 1)
+      centre = add_long_halfwords (six_tap picture index 1) (six_tap picture below 1)
+      weighted = add_words (subtract_words outside (scale_words inside 5))
+                           (scale_words centre 20)
+  in round_words_to_bytes weighted 10
+
+-- Table 8-12. The two suffix digits give the vertical then horizontal
+-- motion-vector fractions in quarter samples.
+%export "arm-thumb:h264_luma_00"
+h264_luma_00 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_00 picture index _ =
+  load_bytes picture index
+
+%export "arm-thumb:h264_luma_01"
+h264_luma_01 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_01 picture index _ =
+  rounded_mean_bytes (load_bytes picture index) (axial picture index 1)
+
+%export "arm-thumb:h264_luma_02"
+h264_luma_02 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_02 picture index _ =
+  axial picture index 1
+
+%export "arm-thumb:h264_luma_03"
+h264_luma_03 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_03 picture index _ =
+  rounded_mean_bytes (axial picture index 1) (load_bytes picture (index + 1))
+
+%export "arm-thumb:h264_luma_10"
+h264_luma_10 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_10 picture index stride =
+  rounded_mean_bytes (load_bytes picture index) (axial picture index stride)
+
+%export "arm-thumb:h264_luma_11"
+h264_luma_11 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_11 picture index stride =
+  rounded_mean_bytes (axial picture index 1) (axial picture index stride)
+
+%export "arm-thumb:h264_luma_12"
+h264_luma_12 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_12 picture index stride =
+  rounded_mean_bytes (axial picture index 1) (diagonal picture index stride)
+
+%export "arm-thumb:h264_luma_13"
+h264_luma_13 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_13 picture index stride =
+  rounded_mean_bytes (axial picture index 1) (axial picture (index + 1) stride)
+
+%export "arm-thumb:h264_luma_20"
+h264_luma_20 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_20 picture index stride =
+  axial picture index stride
+
+%export "arm-thumb:h264_luma_21"
+h264_luma_21 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_21 picture index stride =
+  rounded_mean_bytes (axial picture index stride) (diagonal picture index stride)
+
+%export "arm-thumb:h264_luma_22"
+h264_luma_22 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_22 picture index stride =
+  diagonal picture index stride
+
+%export "arm-thumb:h264_luma_23"
+h264_luma_23 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_23 picture index stride =
+  rounded_mean_bytes (diagonal picture index stride) (axial picture (index + 1) stride)
+
+%export "arm-thumb:h264_luma_30"
+h264_luma_30 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_30 picture index stride =
+  rounded_mean_bytes (axial picture index stride) (load_bytes picture (index + stride))
+
+%export "arm-thumb:h264_luma_31"
+h264_luma_31 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_31 picture index stride =
+  rounded_mean_bytes (axial picture index stride) (axial picture (index + stride) 1)
+
+%export "arm-thumb:h264_luma_32"
+h264_luma_32 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_32 picture index stride =
+  rounded_mean_bytes (diagonal picture index stride) (axial picture (index + stride) 1)
+
+%export "arm-thumb:h264_luma_33"
+h264_luma_33 : ByteBuffer → Bits32 → Bits32 → ByteBlock
+h264_luma_33 picture index stride =
+  rounded_mean_bytes (axial picture (index + 1) stride) (axial picture (index + stride) 1)
+
+main : IO ()
+main = pure ()

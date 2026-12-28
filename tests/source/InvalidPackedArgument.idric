@@ -1,0 +1,9 @@
+module InvalidPackedArgument
+import RendererPrimitives
+
+%export "arm-thumb:invalid_packed_argument"
+invalid_packed_argument : ByteBlock → ByteBlock
+invalid_packed_argument group = group
+
+main : IO ()
+main = pure ()

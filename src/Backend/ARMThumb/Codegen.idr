@@ -55,6 +55,8 @@ classify_abi_type (Ref _ (TyCon 0) name) =
     then Right Float32
     else if name == renderer_type_name "Float32Buffer"
       then Right Float32Pointer
+      else if name == renderer_type_name "ByteBuffer" then Right BytePointer
+      else if name == renderer_type_name "ByteBlock" then Right Bytes
       else Left ("unsupported source type `" ++ show name ++ "`")
 classify_abi_type type = Left "unsupported source type"
 
@@ -70,6 +72,9 @@ parse_source_signature
            "` cannot cross the ARM C ABI")
       else do
         argument_representation <- classify_abi_type argument_type
+        if home_words argument_representation /= 1
+          then Left "packed blocks are return-only at the ARM boundary"
+          else Right ()
         (more_arguments, result_representation) <- parse_source_signature scope
         Right (argument_representation :: more_arguments, result_representation)
 parse_source_signature (Bind _ argument_name (Pi _ _ _ argument_type) scope) =
@@ -100,14 +105,14 @@ resolve_export_abi (internal_name, external_symbol) = do
         ("arm-thumb rejected source ABI for `" ++ show internal_name ++
          "`: " ++ explanation ++
          ". Supported arguments are RendererPrimitives.Float32, " ++
-         "RendererPrimitives.Float32Buffer, Int32, and Bits32; the result must " ++
-         "be RendererPrimitives.Float32 or a 32-bit word.")
+         "RendererPrimitives.Float32Buffer, ByteBuffer, Int32 and Bits32. The result must " ++
+         "be RendererPrimitives.Float32, ByteBlock or a 32-bit word.")
     Right (arguments, result) =>
-      if result /= Float32 && result /= Word32
+      if result /= Float32 && result /= Word32 && result /= Bytes
         then
           reject_backend
             ("arm-thumb rejected source ABI for `" ++ show internal_name ++
-             "`: result must be RendererPrimitives.Float32 or a 32-bit word, not " ++
+             "`: result must be RendererPrimitives.Float32 or a 32-bit word or ByteBlock, got " ++
              show result ++ ".")
         else if length arguments > 4
           then
