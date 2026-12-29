@@ -150,6 +150,10 @@ renderer_primitive name =
     , (float16_source_name "float16_subtract", NarrowBinaryPrimitive Binary16 SubtractNarrow)
     , (float16_source_name "float16_multiply", NarrowBinaryPrimitive Binary16 MultiplyNarrow)
     , (float16_source_name "float16_divide", NarrowBinaryPrimitive Binary16 DivideNarrow)
+    , (low_precision_source_name "e4m3_from_float", FromFloat32 FP8E4M3)
+    , (low_precision_source_name "e5m2_from_float", FromFloat32 FP8E5M2)
+    , (low_precision_source_name "e4m3_to_float", ToFloat32 FP8E4M3)
+    , (low_precision_source_name "e5m2_to_float", ToFloat32 FP8E5M2)
     , (low_precision_source_name "e4m3_add", NarrowBinaryPrimitive FP8E4M3 AddNarrow)
     , (low_precision_source_name "e4m3_subtract", NarrowBinaryPrimitive FP8E4M3 SubtractNarrow)
     , (low_precision_source_name "e4m3_multiply", NarrowBinaryPrimitive FP8E4M3 MultiplyNarrow)
@@ -420,6 +424,10 @@ lower_value destination (AExtPrim _ _ name arguments) state =
   lower_external destination name arguments state
 lower_value destination (AAppName _ _ name arguments) state =
   lower_external destination name arguments state
+lower_value destination (ACon _ name _ _ _) state =
+  if name == low_precision_source_name "MkE4M3" || name == low_precision_source_name "MkE5M2"
+    then Left ("raw FP8 construction requires quantization: " ++ show name)
+    else Left ("Unsupported constructor in numerical subset: " ++ show name)
 lower_value destination expression state =
   Left
     ("Unsupported ANF value in the runtime-free numerical subset: " ++
@@ -500,9 +508,12 @@ infer_representation constraints variable =
     [] => Left ("No unboxed representation can be inferred for ANF local v" ++ show variable)
     [representation] => Right representation
     representations =>
-      Left
-        ("ANF local v" ++ show variable ++
-         " has conflicting representations: " ++ show representations)
+      if elem Float32 representations &&
+         (elem E4M3Value representations || elem E5M2Value representations)
+        then Left ("raw FP8 construction requires quantization: " ++ show representations)
+        else Left
+          ("ANF local v" ++ show variable ++
+           " has conflicting representations: " ++ show representations)
 
 private
 find_slot : Int -> List (Int, Int) -> Either String Int

@@ -321,5 +321,22 @@ ootomo_e5m3_rotate_y_observe sine cosine x y =
       stored = float32_to_ootomo_e5m3 result
   in observe_ootomo_e5m3_encoding stored
 
+-- Construct from the Prelude binary32 carrier, then call ordinary arithmetic.
+%export "arm-thumb:e4m3_construct_add"
+e4m3_construct_add : Float -> E4M3 -> E4M3
+e4m3_construct_add x y = e4m3_from_float x + y
+
+%export "arm-thumb:e5m2_construct_add"
+e5m2_construct_add : Float -> E5M2 -> E5M2
+e5m2_construct_add x y = e5m2_from_float x + y
+
+%export "arm-thumb:e4m3_construct_observe"
+e4m3_construct_observe : Float -> Float
+e4m3_construct_observe x = e4m3_to_float (e4m3_from_float x)
+
+%export "arm-thumb:e5m2_construct_observe"
+e5m2_construct_observe : Float -> Float
+e5m2_construct_observe x = e5m2_to_float (e5m2_from_float x)
+
 main : IO ()
 main = pure ()

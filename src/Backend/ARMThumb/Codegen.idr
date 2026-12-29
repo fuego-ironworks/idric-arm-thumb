@@ -54,6 +54,8 @@ private
 classify_abi_type : Term variables -> Either String Representation
 classify_abi_type (PrimVal _ (PrT Int32Type)) = Right Word32
 classify_abi_type (PrimVal _ (PrT Bits8Type)) = Right Bits8Value
+-- Primitive Float is binary32 at the pinned compiler revision.
+classify_abi_type (PrimVal _ (PrT FloatType)) = Right Float32
 classify_abi_type (PrimVal _ (PrT primitive_type)) =
   Left ("unsupported source primitive type `" ++ show primitive_type ++ "`")
 classify_abi_type (Ref _ (TyCon 0) name) =
@@ -121,7 +123,7 @@ resolve_export_abi (internal_name, external_symbol) = do
         (UserError
           ("arm-thumb rejected source ABI for `" ++ show internal_name ++
            "`: " ++ explanation ++
-           ". Supported arguments are Float32, Float16, E4M3, E5M2, E3M2, " ++
+           ". Supported arguments are Float, Float32, Float16, E4M3, E5M2, E3M2, " ++
            "OotomoE5M3, OotomoE5M3Encoding, Bits8, Float32Buffer, and Int32; the result must be a " ++
            "supported scalar value."))
     Right (arguments, result) =>

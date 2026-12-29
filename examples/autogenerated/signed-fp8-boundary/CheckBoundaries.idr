@@ -71,3 +71,7 @@ main = do
     ["arm-thumb rejected source ABI", "unsupported source type", "UE5M3"]
   require_rejection driver "RejectStorageArithmetic.idric" "reject-storage-arithmetic"
     ["implementation", "Num", "OotomoE5M3"]
+  require_rejection driver "RejectRawE4M3.idric" "reject-raw-e4m3"
+    ["raw FP8 construction requires quantization", "E4M3"]
+  require_rejection driver "RejectRawE5M2.idric" "reject-raw-e5m2"
+    ["raw FP8 construction requires quantization", "E5M2"]

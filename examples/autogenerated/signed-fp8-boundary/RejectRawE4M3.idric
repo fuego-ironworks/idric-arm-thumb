@@ -1,0 +1,10 @@
+module RejectRawE4M3
+
+import Prelude.LowPrecision
+
+%export "arm-thumb:reject_raw_e4m3"
+raw_value : Float -> E4M3
+raw_value x = MkE4M3 x
+
+main : IO ()
+main = pure ()

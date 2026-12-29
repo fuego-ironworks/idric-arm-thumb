@@ -32,7 +32,7 @@ around Bits8 has type UE5M3 → UE5M3 at the export and must be rejected by
 the ABI. It supplies no PTX implementation. A proposed OotomoE5M3 →
 OotomoE5M3 → OotomoE5M3 addition must fail to find a Num instance.
 
-The six negative `.idric` fixtures deliberately violate these boundaries. The
+The eight negative `.idric` fixtures deliberately violate these boundaries. The
 positive control is the existing checked `examples/Scalars.idric`, including
 the signed E4M3/E5M2 source arithmetic exports and explicit storage exports.
 
@@ -75,3 +75,17 @@ Float32/Float16 prelude are distinct lines. A canonical-source-to-ARM receipt
 requires reconciling that compiler seam rather than importing the historical
 branch wholesale or substituting Double. Host helper execution, assembly,
 QEMU, and physical device behavior remain separate evidence levels.
+
+## Construction at the ARM export
+
+The pinned compiler's primitive Float enters as binary32. Use the nominal
+Prelude e4m3_from_float or e5m2_from_float before the ordinary addition.
+A carrier at 17/16 or 9/8, respectively, first rounds to one. Subtracting
+one must then produce zero. The next binary32 value must produce 1/8 or 1/4.
+The Thumb test includes both signs, and separate exports observe a conversion
+back to Float. A raw constructor cannot reinterpret a Float word as a byte.
+Both negative exports must fail for that reason and leave no assembly.
+
+This change covers ARM lowering against the pinned API. It does not make
+the raw record constructors private on other compiler backends or provide
+a maintained replacement Prelude package.

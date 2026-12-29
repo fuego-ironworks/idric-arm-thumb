@@ -41,6 +41,22 @@ _start:
         check   e4m3_source_add_twice_test, 0x39, 0x18, 0x3a, 33
         check   e5m2_source_add_twice_test, 0x3d, 0x30, 0x3e, 34
 
+        @ Input starts as binary32, not an already rounded byte. 17/16 and
+        @ 9/8 are ties at 1. A delayed conversion would leave a nonzero sum.
+        check   e4m3_construct_add, 0x3f880000, 0xb8, 0x00, 55
+        check   e4m3_construct_add, 0xbf880000, 0x38, 0x00, 56
+        check   e5m2_construct_add, 0x3f900000, 0xbc, 0x00, 57
+        check   e5m2_construct_add, 0xbf900000, 0x3c, 0x00, 58
+        @ A single Float ulp away from those ties changes the result.
+        check   e4m3_construct_add, 0x3f880001, 0xb8, 0x20, 59
+        check   e4m3_construct_add, 0xbf880001, 0x38, 0xa0, 60
+        check   e5m2_construct_add, 0x3f900001, 0xbc, 0x34, 61
+        check   e5m2_construct_add, 0xbf900001, 0x3c, 0xb4, 62
+        check   e4m3_construct_observe, 0x3f880000, 0, 0x3f800000, 63
+        check   e4m3_construct_observe, 0xbf880001, 0, 0xbf900000, 64
+        check   e5m2_construct_observe, 0x3f900000, 0, 0x3f800000, 65
+        check   e5m2_construct_observe, 0xbf900001, 0, 0xbfa00000, 66
+
         @ A checked result reserves no byte. Reject both signs of zero,
         @ negatives, non-finite inputs and values just outside the domain.
         check   f32_to_ootomo_e5m3_test, 0,          0, 256, 40
