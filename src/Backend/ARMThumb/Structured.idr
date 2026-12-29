@@ -19,6 +19,7 @@ data Value = Literal Integer
            | HasReference
            | ByteAt Span Value
            | WordAt Int Value
+           | Lookup String Value
            | Combine Binary Value Value
 
 public export
@@ -118,6 +119,17 @@ emit_value layout regs@(a::rest) (ByteAt region index) =
 emit_value layout regs@(a::rest) (WordAt number index) =
   emit_value layout regs index ++ table layout number a ++
     ins ["ldr " ++ a ++ ", [r12, " ++ a ++ ", lsl #2]"]
+-- Constant arrays follow the program. A PC-relative displacement works
+-- beyond ADR's immediate range and needs no loader relocations. Register
+-- ADD reads the Thumb PC (the address of that instruction plus four).
+emit_value layout regs@(a::rest) (Lookup name index) =
+  let label = ".Llookup_" ++ name
+      delta = "(" ++ label ++ " - (1f + 4))" in
+    emit_value layout regs index ++
+    ins ["movw r12, #:lower16:" ++ label ++ "_length",
+         "cmp " ++ a ++ ", r12", "bhs.w .Lfailed",
+         "movw r12, #:lower16:" ++ delta, "movt r12, #:upper16:" ++ delta,
+         "1: add r12, pc", "ldr " ++ a ++ ", [r12, " ++ a ++ ", lsl #2]"]
 emit_value layout [a] (Combine _ _ _) = [".error \"expression too deep\""]
 emit_value layout regs@(a::b::rest) (Combine op x y) =
   emit_value layout regs x ++ emit_value layout (b::rest) y ++ ins (binary op a b)
@@ -167,9 +179,19 @@ procedure layout (name, body) =
   [".thumb_func", ".Lproc_" ++ name ++ ":", "    push {r12, lr}"] ++
   steps layout (".L" ++ name) 0 body ++ ins ["pop {r12, pc}"]
 
+constant_array : (String, List Integer) -> List String
+constant_array (name, values) =
+  let label = ".Llookup_" ++ name
+      count = length values
+   in if count == 0 || count > 65535 || any (\v => v < -2147483648 || v > 4294967295) values
+      then [".error \"invalid constant array\""]
+      else [".p2align 2", ".equ " ++ label ++ "_length, " ++ show count, label ++ ":"] ++
+           ins (map (\v => ".word " ++ show v) values)
+
 export
-emit_structured : Layout -> String -> List Step -> List (String, List Step) -> String
-emit_structured layout symbol body helpers =
+emit_with_tables : Layout -> String -> List Step -> List (String, List Step) ->
+                   List (String, List Integer) -> String
+emit_with_tables layout symbol body helpers arrays =
   let bytes = layout.frameBytes
       frame = show bytes
       required = 4 * (layout.slotCount + layout.tableCount * layout.tableSize)
@@ -185,4 +207,10 @@ emit_structured layout symbol body helpers =
           ins ["movs r0, #0", "b .Lreturn"] ++ [".Lfailed:", "    movs r0, #1", ".Lreturn:"] ++
           ins ["mov sp, r11", "addw sp, sp, #" ++ frame, "pop {r4-r11, pc}"] ++
           concatMap (procedure layout) helpers ++
+          concatMap constant_array arrays ++
           [".size " ++ symbol ++ ", .-" ++ symbol, ".section .note.GNU-stack,\"\",%progbits"]
+
+export
+emit_structured : Layout -> String -> List Step -> List (String, List Step) -> String
+emit_structured layout symbol body helpers =
+  emit_with_tables layout symbol body helpers []

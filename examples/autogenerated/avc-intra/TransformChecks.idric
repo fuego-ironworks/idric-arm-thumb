@@ -1,0 +1,75 @@
+module TransformChecks
+import Shared
+import Reconstruct
+
+-- 4:2:0, predictor ramp of slope one on both edges.
+i : Value
+i = Local 90
+
+ramp : Value → Value → Value → Value → List Step
+ramp component width size start =
+  [ SetLocal plane_id component
+  , SetLocal column 1, SetLocal row 1
+  , SetByte (start - width - 1) 99
+  , SetLocal i 0
+  , While (below i size)
+      [ SetByte (start - width + i) (100 + i)
+      , SetByte (start - 1 + i × width) (100 + i)
+      , advance i ]
+  , SetLocal mode 3, Call "predict_plane"
+  , Require (same (ByteAt OutputBytes start) 101)
+  , Require (same (ByteAt OutputBytes (start + 2 × width + 3)) 106)
+  , Require (same (ByteAt OutputBytes (start + (width + 1) × (size - 1))) (99 + 2 × size))
+  , SetLocal mode 1, Call "predict_plane"
+  , Require (same (ByteAt OutputBytes (start + 2 × width + 3)) 102)
+  , SetLocal mode (different component 0 × 2), Call "predict_plane"
+  , Require (same (ByteAt OutputBytes (start + 2 × width + 3)) 103)
+  , SetLocal mode (same component 0 × 2), Call "predict_plane"
+  , Require (same (ByteAt OutputBytes start) (108 - 6 × different component 0))
+  , Require (same (ByteAt OutputBytes (start + 4 × width + 4)) (108 - 2 × different component 0)) ]
+
+clear : List Step
+clear = [ SetLocal i 0, While (below i 16) [SetWord 0 i 0, advance i] ]
+
+-- Seed [0, 1, 4] with [2, 1, -1]. Changing coefficient 2 or 8
+-- distinguishes the last two Hadamard outputs in each direction.
+probe : List Step
+probe =
+  ramp 0 320 16 5136 ++ ramp 1 160 8 78088 ++ ramp 2 160 8 97288 ++
+  clear ++
+  [ SetLocal plane_id 0, SetLocal mode 2
+  , SetLocal column 0, SetLocal row 0
+  , Call "predict_plane", Require (same (ByteAt OutputBytes 0) 128)
+  , SetWord 0 0 2, SetWord 0 1 1, SetWord 0 4 (0 - 1)
+  , Call "luma_dc"
+  , Require (same (WordAt 2 0) 104), Require (same (WordAt 2 1) 104)
+  , Require (same (WordAt 2 2) 0), Require (same (WordAt 2 12) 208)
+  , Require (same (WordAt 2 15) 104)
+  , SetWord 0 2 1, Call "luma_dc"
+  , Require (same (WordAt 2 2) (0 - 52)), Require (same (WordAt 2 3) 52)
+  , SetWord 0 2 0, SetWord 0 8 1, Call "luma_dc"
+  , Require (same (WordAt 2 8) 156), Require (same (WordAt 2 12) 260)
+  , SetWord 0 8 0, Call "luma_dc"
+  , SetWord 0 2 (0 - 1), SetLocal plane_id 2, Call "chroma_dc"
+  , Require (same (WordAt 2 20) 208), Require (same (WordAt 2 21) 0)
+  , Require (same (WordAt 2 22) 416), Require (same (WordAt 2 23) 208)
+  , SetLocal plane_id 0, SetLocal tile_x 0, SetLocal tile_y 0 ] ++
+  clear ++
+  -- Even/odd and odd/odd AC terms exercise both butterfly shifts.
+  [ SetLocal total_coeff 1, SetWord 0 1 2, Call "add_tile"
+  , Require (same (ByteAt OutputBytes 0) 138), Require (same (ByteAt OutputBytes 1) 134)
+  , Require (same (ByteAt OutputBytes 2) 126), Require (same (ByteAt OutputBytes 3) 122)
+  , Require (same (ByteAt OutputBytes 960) 138), Require (same (ByteAt OutputBytes 963) 122)
+  , SetLocal tile_x 2, SetWord 0 1 0, SetWord 0 5 (0 - 1), Call "add_tile"
+  , Require (same (ByteAt OutputBytes 8) 123), Require (same (ByteAt OutputBytes 11) 133)
+  , Require (same (ByteAt OutputBytes 329) 127), Require (same (ByteAt OutputBytes 330) 129)
+  , Require (same (ByteAt OutputBytes 968) 133), Require (same (ByteAt OutputBytes 971) 123)
+  -- Keep the previous AC coefficient in scratch. Empty blocks must
+  -- ignore it and use only DC, including the exactly zero case.
+  , SetLocal total_coeff 0, SetLocal tile_x 1, Call "add_tile"
+  , Require (same (ByteAt OutputBytes 4) 130), Require (same (ByteAt OutputBytes 967) 130)
+  , SetLocal tile_x 3, Call "add_tile"
+  , Require (same (ByteAt OutputBytes 12) 128), Require (same (ByteAt OutputBytes 975) 128) ]
+
+main : IO ()
+main = putStr (emit_structured (Memory 3460 115200 96 96 8) "probe" probe reconstruct_helpers)
