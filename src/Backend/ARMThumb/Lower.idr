@@ -152,8 +152,6 @@ renderer_primitive name =
     , (float16_source_name "float16_divide", NarrowBinaryPrimitive Binary16 DivideNarrow)
     , (low_precision_source_name "e4m3_from_float", FromFloat32 FP8E4M3)
     , (low_precision_source_name "e5m2_from_float", FromFloat32 FP8E5M2)
-    , (low_precision_source_name "e4m3_to_float", ToFloat32 FP8E4M3)
-    , (low_precision_source_name "e5m2_to_float", ToFloat32 FP8E5M2)
     , (low_precision_source_name "e4m3_add", NarrowBinaryPrimitive FP8E4M3 AddNarrow)
     , (low_precision_source_name "e4m3_subtract", NarrowBinaryPrimitive FP8E4M3 SubtractNarrow)
     , (low_precision_source_name "e4m3_multiply", NarrowBinaryPrimitive FP8E4M3 MultiplyNarrow)

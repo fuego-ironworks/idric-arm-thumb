@@ -227,8 +227,11 @@ lower_exported_functions (selected :: rest) definitions = do
            show selected.internal_name ++ "`")
       Just found => Right found
   leaf <-
-    lower_leaf selected.external_symbol
-      selected.argument_representations selected.result_representation definition
+    case lower_leaf selected.external_symbol
+           selected.argument_representations selected.result_representation definition of
+      Left reason => Left (selected.external_symbol ++ ": " ++ reason ++
+                           "; ANF: " ++ show definition)
+      Right result => Right result
   leaf_assembly <- emit_leaf leaf
   more <- lower_exported_functions rest definitions
   Right

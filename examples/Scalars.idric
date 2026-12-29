@@ -331,12 +331,12 @@ e5m2_construct_add : Binary32Carrier -> E5M2 -> E5M2
 e5m2_construct_add x y = e5m2_from_float x + y
 
 %export "arm-thumb:e4m3_construct_observe"
-e4m3_construct_observe : Binary32Carrier -> Binary32Carrier
-e4m3_construct_observe x = e4m3_to_float (e4m3_from_float x)
+e4m3_construct_observe : Binary32Carrier -> RendererPrimitives.Float32
+e4m3_construct_observe x = RendererPrimitives.e4m3_to_float32 (e4m3_from_float x)
 
 %export "arm-thumb:e5m2_construct_observe"
-e5m2_construct_observe : Binary32Carrier -> Binary32Carrier
-e5m2_construct_observe x = e5m2_to_float (e5m2_from_float x)
+e5m2_construct_observe : Binary32Carrier -> RendererPrimitives.Float32
+e5m2_construct_observe x = RendererPrimitives.e5m2_to_float32 (e5m2_from_float x)
 
 main : IO ()
 main = pure ()
