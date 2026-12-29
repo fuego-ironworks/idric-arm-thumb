@@ -8,7 +8,7 @@ ASSEMBLE := $(ARM_CLANG) --target=armv7a-linux-androideabi33 $(ARM_FLAGS) -fPIC
 LINK := $(ARM_CLANG) --target=armv7a-linux-gnueabihf $(ARM_FLAGS) -fuse-ld=lld -nostdlib -static -Wl,-e,_start
 BACKEND := ../../../src/Backend/ARMThumb/Structured.idr
 INPUT ?= ../avc-player/camera.yuv
-X264 := -c:v libx264 -preset ultrafast -threads 1 -profile:v baseline -x264-params keyint=1:qp=26:ipratio=1:no-deblock=1:chromaqp-offset=0:psy=0:aud=1
+X264 := -c:v libx264 -preset ultrafast -threads 1 -profile:v baseline -x264-params keyint=1:qp=26:ipratio=1:no-deblock=1:chroma-qp-offset=0:psy=0:aud=1
 
 .PHONY: verify check-source regenerate replay
 ../avc-player/camera.yuv:
