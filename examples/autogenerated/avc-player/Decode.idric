@@ -1,0 +1,333 @@
+module Decode
+
+import Backend.ARMThumb.Structured
+
+-- One slice per picture. The caller has verified the two parameter sets
+-- and removed emulation prevention bytes. No pixels arrive from the host.
+-- The functions here construct a structured program for the ARM emitter.
+
+same, different, below, above, both, either_bit, left_by, right_by, signed_right : Value → Value → Value
+same = Combine Same
+different = Combine Different
+below = Combine Below
+above = Combine Above
+both = Combine Both
+either_bit = Combine EitherBits
+left_by = Combine Shift
+right_by = Combine UnsignedRight
+signed_right = Combine SignedRight
+
+advance : Value → Step
+advance field = SetLocal field (field + 1)
+
+-- Bit reader. Distinguish position in the RBSP, the last bit, and the
+-- unsigned or signed syntax element under construction.
+position, next_bit, remaining, code, zeros, run_length, address, column, row : Value
+position = Local 0
+next_bit = Local 1
+remaining = Local 2
+code = Local 3
+zeros = Local 4
+run_length = Local 5
+address = Local 6
+column = Local 7
+row = Local 8
+
+read_bit : List Step
+read_bit =
+  [ Require (below position (InputSize × 8))
+  , SetLocal next_bit (both (right_by (ByteAt InputBytes (right_by position 3)) (7 - both position 7)) 1)
+  , advance position ]
+
+collect : List Step
+collect =
+  [ While (above remaining 0)
+      [ Call "read_bit"
+      , SetLocal code (code × 2 + next_bit)
+      , SetLocal remaining (remaining - 1) ] ]
+
+read_bits : Value → List Step
+read_bits count = [SetLocal code 0, SetLocal remaining count, Call "collect"]
+
+unary : List Step
+unary =
+  [ SetLocal zeros 0, Call "read_bit"
+  , While (same next_bit 0)
+      [ advance zeros, Require (below zeros 16), Call "read_bit" ] ]
+
+unsigned_code : List Step
+unsigned_code =
+  [ Call "unary", SetLocal code 1, SetLocal remaining zeros
+  , Call "collect", SetLocal code (code - 1) ]
+
+signed_code : List Step
+signed_code =
+  [ Call "unsigned_code"
+  , Decide (both code 1)
+      [SetLocal code (right_by (code + 1) 1)]
+      [SetLocal code (0 - right_by code 1)] ]
+
+expect : Value → List Step
+expect expected = [Call "unsigned_code", Require (same code expected)]
+
+align_zero : List Step
+align_zero =
+  [ While (both position 7) [Call "read_bit", Require (same next_bit 0)] ]
+
+-- The first three fields are first_mb_in_slice, slice_type and PPS id.
+-- Only the first frame is an IDR. For a P picture the caller supplies
+-- the immediately preceding picture. No long term references or reordering.
+header : List Step
+header =
+  [ Require (above InputSize 2), Require (below InputSize 131073)
+  , Require (same (ByteAt InputBytes 0) (101 - HasReference × 36))
+  , SetLocal position 8 ] ++
+  expect 0 ++ expect (2 - HasReference × 2) ++ expect 0 ++ read_bits 4 ++
+  [ Decide HasReference
+      (read_bits 3 ++ [Require (same code 0)])
+      ([Require (same code 0)] ++ expect 0 ++ read_bits 2 ++ [Require (same code 0)]) ] ++
+  expect 0 ++ expect 1 -- unchanged QP and disabled deblocking
+
+-- Neighbours A, B, C are left, above and above-right. Use above-left
+-- when above-right is unavailable. Unavailable and intra both give zero
+-- motion, but only an inter neighbour matches the single reference.
+left_x, left_y, left_inter, top_x, top_y, top_inter, far_x, far_y, far_inter : Value
+left_x = Local 9
+left_y = Local 10
+left_inter = Local 11
+top_x = Local 12
+top_y = Local 13
+top_inter = Local 14
+far_x = Local 15
+far_y = Local 16
+far_inter = Local 17
+
+horizontal, vertical, inter : Int
+horizontal = 0
+vertical = 1
+inter = 2
+
+neighbour : Value → Value → Value → Value → Value → Step
+neighbour available at_index dx dy matched =
+  Decide available
+    [ SetLocal dx (WordAt horizontal at_index), SetLocal dy (WordAt vertical at_index)
+    , SetLocal matched (WordAt inter at_index) ]
+    [ SetLocal dx 0, SetLocal dy 0, SetLocal matched 0 ]
+
+motion_x, motion_y, least, middle, greatest, swap_value, far_index : Value
+motion_x = Local 18
+motion_y = Local 19
+least = Local 20
+middle = Local 21
+greatest = Local 22
+swap_value = Local 23
+far_index = Local 24
+
+sort_pair : Value → Value → Step
+sort_pair low high =
+  Decide (above low high)
+    [SetLocal swap_value low, SetLocal low high, SetLocal high swap_value] []
+
+component : Value → Value → Value → Value → Step
+component result a b c =
+  Decide (same (left_inter + top_inter + far_inter) 1)
+    [SetLocal result (a × left_inter + b × top_inter + c × far_inter)]
+    [ SetLocal least a, SetLocal middle b, SetLocal greatest c
+    , sort_pair least middle, sort_pair middle greatest, sort_pair least middle
+    , SetLocal result middle ]
+
+predict_motion : List Step
+predict_motion =
+  [ SetLocal far_index (address - 19)
+  , Decide (same column 19) [SetLocal far_index (address - 21)] []
+  , neighbour column (address - 1) left_x left_y left_inter
+  , neighbour row (address - 20) top_x top_y top_inter
+  , neighbour row far_index far_x far_y far_inter
+  , component motion_x left_x top_x far_x
+  , component motion_y left_y top_y far_y ]
+
+zero_vector : Value → Value → Value → Value
+zero_vector matched x y = both matched (same (either_bit x y) 0)
+
+skip_motion : List Step
+skip_motion =
+  [ Call "predict_motion"
+  , Decide (either_bit (either_bit (same column 0) (same row 0))
+              (either_bit (zero_vector left_inter left_x left_y) (zero_vector top_inter top_x top_y)))
+      [SetLocal motion_x 0, SetLocal motion_y 0] [] ]
+
+-- MVDs are quarter samples, with this subset restricted to multiples
+-- of eight. Store the resulting vectors in whole luma pixels.
+add_difference : Value → List Step
+add_difference component_value =
+  [ Call "signed_code", Require (same (both code 7) 0)
+  , SetLocal component_value (component_value + signed_right code 2) ]
+
+-- Fill an unpadded rectangle of one plane in raster order. A literal row
+-- consumes consecutive bytes from the slice. Prediction follows its pitch.
+origin, source_index, destination_index, block_size, pitch, rows_left, samples_left : Value
+origin = Local 25
+source_index = Local 26
+destination_index = Local 27
+block_size = Local 28
+pitch = Local 29
+rows_left = Local 30
+samples_left = Local 31
+
+copy_plane : Span → Value → List Step
+copy_plane source source_pitch =
+  [ SetLocal rows_left block_size
+  , While rows_left
+      [ SetLocal samples_left block_size
+      , While samples_left
+          [ SetByte destination_index (ByteAt source source_index)
+          , advance source_index, advance destination_index
+          , SetLocal samples_left (samples_left - 1) ]
+      , SetLocal destination_index (destination_index + pitch - block_size)
+      , SetLocal source_index (source_index + source_pitch - block_size)
+      , SetLocal rows_left (rows_left - 1) ] ]
+
+plane : Bool → Value → Value → Value → Value → List Step
+plane literal base width size shift_amount =
+  [ SetLocal pitch width, SetLocal block_size size
+  , SetLocal destination_index (base + (row × width + column) × size) ] ++
+  (if literal
+    then [Call "literal_plane"]
+    else [SetLocal source_index (destination_index + signed_right motion_x shift_amount +
+                                  signed_right motion_y shift_amount × width), Call "predicted_plane"])
+
+planes : Bool → List Step
+planes literal =
+  plane literal 0 320 16 0 ++ plane literal 76800 160 8 1 ++ plane literal 96000 160 8 1
+
+literal_block : List Step
+literal_block =
+  [ Call "align_zero", SetLocal source_index (right_by position 3) ] ++ planes True ++
+  [ SetLocal position (source_index × 8)
+  , SetWord horizontal address 0, SetWord vertical address 0, SetWord inter address 0 ]
+
+predicted_block : List Step
+predicted_block =
+  [ Require (Combine AtLeast (column × 16 + motion_x) 0)
+  , Require (Combine AtMost (column × 16 + motion_x) 304)
+  , Require (Combine AtLeast (row × 16 + motion_y) 0)
+  , Require (Combine AtMost (row × 16 + motion_y) 224)
+  , SetWord horizontal address motion_x, SetWord vertical address motion_y
+  , SetWord inter address 1 ] ++ planes False
+
+-- CAVLC for the DC-only subset. For these streams the neighbouring
+-- coefficient counts can be 0, 1 or 16 (I_PCM). A PCM edge selects
+-- nC >= 8. All other edges select nC < 2. Only three coeff_tokens are
+-- legal here. Their six-bit table indices are 3 (empty), 1 and 0.
+tile_number, tile_x, tile_y, token, level, sample_value, sample_index : Value
+tile_number = Local 32
+tile_x = Local 33
+tile_y = Local 34
+token = Local 35
+level = Local 36
+sample_value = Local 37
+sample_index = Local 38
+
+pcm_edge : Value → Value → Value → Value
+pcm_edge block_position tile_axis neighbour_inter =
+  both (above block_position 0) (both (same tile_axis 0) (same neighbour_inter 0))
+
+read_token : List Step
+read_token =
+  [ Decide (either_bit (pcm_edge column tile_x left_inter) (pcm_edge row tile_y top_inter))
+      (read_bits 6 ++ [SetLocal token code])
+      [ Call "read_bit"
+      , Decide next_bit [SetLocal token 3]
+          [ Call "read_bit"
+          , Decide next_bit [SetLocal token 1]
+              (read_bits 4 ++ [Require (same code 5), SetLocal token 0]) ] ] ]
+
+-- A single trailing one carries a sign bit. Otherwise the first level
+-- prefix (0..13) contains both magnitude and sign. No AC, no zero run.
+read_level : List Step
+read_level =
+  [ Decide (same token 1)
+      [Call "read_bit", SetLocal level (1 - next_bit × 2)]
+      [ Require (same token 0), Call "unary", Require (below zeros 14)
+      , SetLocal level (2 + right_by zeros 1)
+      , Decide (both zeros 1) [SetLocal level (0 - level)] [] ]
+  , Call "read_bit", Require (same next_bit 1) ]
+
+-- At QP 16 inverse scaling multiplies the sole DC value by 64.
+-- The two 4×4 transform passes replicate it. Normalization by 64
+-- therefore gives exactly level at each of the 16 positions.
+add_dc : List Step
+add_dc =
+  [ SetLocal sample_index (origin + tile_y × 1280 + tile_x × 4)
+  , SetLocal rows_left 4
+  , While rows_left
+      [ SetLocal samples_left 4
+      , While samples_left
+          [ SetLocal sample_value (ByteAt OutputBytes sample_index + level)
+          , Decide (below sample_value 0) [SetLocal sample_value 0] []
+          , Decide (above sample_value 255) [SetLocal sample_value 255] []
+          , SetByte sample_index sample_value, advance sample_index
+          , SetLocal samples_left (samples_left - 1) ]
+      , SetLocal sample_index (sample_index + 316)
+      , SetLocal rows_left (rows_left - 1) ] ]
+
+residual : List Step
+residual =
+  expect 0 ++
+  [ SetLocal origin ((row × 320 + column) × 16), SetLocal tile_number 0
+  , While (below tile_number 16)
+      [ SetLocal tile_x (both (right_by tile_number 1) 2 + both tile_number 1)
+      , SetLocal tile_y (both (right_by tile_number 2) 2 + both (right_by tile_number 1) 1)
+      , Call "read_token"
+      , Decide (different token 3) [Call "read_level", Call "add_dc"] []
+      , advance tile_number ] ]
+
+-- Inter coded_block_pattern 0 means prediction only. Code number 11
+-- selects all four luma groups and no chroma coefficients.
+inter_block : List Step
+inter_block =
+  [Call "predict_motion"] ++ add_difference motion_x ++ add_difference motion_y ++
+  [ Call "predicted_block", Call "unsigned_code"
+  , Decide code [Require (same code 11), Call "residual"] [] ]
+
+move_forward : List Step
+move_forward =
+  [ advance address, advance column
+  , Decide (same column 20) [SetLocal column 0, advance row] [] ]
+
+predicted_picture : List Step
+predicted_picture =
+  [ While (below address 300)
+      [ Call "unsigned_code", SetLocal run_length code
+      , Require (Combine AtMost (address + run_length) 300)
+      , While run_length
+          [ Call "skip_motion", Call "predicted_block", Call "move_forward"
+          , SetLocal run_length (run_length - 1) ]
+      , Decide (below address 300)
+          [ Call "unsigned_code"
+          , Decide (same code 30) [Call "literal_block"]
+              [Require (same code 0), Call "inter_block"]
+          , Call "move_forward" ] [] ] ]
+
+key_picture : List Step
+key_picture =
+  [While (below address 300) (expect 25 ++ [Call "literal_block", Call "move_forward"])]
+
+decode_picture : List Step
+decode_picture =
+  [ Call "header"
+  , SetLocal address 0, SetLocal column 0, SetLocal row 0
+  , Decide HasReference predicted_picture key_picture
+  , Call "read_bit", Require (same next_bit 1), Call "align_zero"
+  , Require (same position (InputSize × 8)) ]
+
+main : IO ()
+main = putStr (emit_structured (Memory 3860 115200 64 300 3) "decode_picture" decode_picture
+  [ ("header", header), ("read_bit", read_bit), ("collect", collect), ("unary", unary)
+  , ("unsigned_code", unsigned_code), ("signed_code", signed_code), ("align_zero", align_zero)
+  , ("predict_motion", predict_motion), ("skip_motion", skip_motion)
+  , ("literal_plane", copy_plane InputBytes block_size)
+  , ("predicted_plane", copy_plane ReferenceBytes pitch)
+  , ("literal_block", literal_block), ("predicted_block", predicted_block)
+  , ("read_token", read_token), ("read_level", read_level), ("add_dc", add_dc)
+  , ("residual", residual), ("inter_block", inter_block), ("move_forward", move_forward) ])
