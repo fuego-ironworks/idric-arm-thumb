@@ -153,10 +153,13 @@ emit_instruction (WordBinary operation destination left right) =
     AddWord32Carry => ["        adds.w  r2, r0, r1", "        movw    r0, #0", "        adc.w   r0, r0, r0"]
     SubtractWord32Borrow => ["        cmp     r0, r1", "        movw    r0, #0", "        sbc.w   r0, r0, r0", "        rsb.w   r0, r0, #0"]
   ) ++ store_word "r0" destination
-emit_instruction (WordShift leftward destination source count) =
+emit_instruction (WordShift kind destination source count) =
   load_word "r0" source ++
   (if count == 0 then [] else
-    ["        " ++ (if leftward then "lsl.w" else "lsr.w") ++
+    ["        " ++ (case kind of
+       LogicalLeft => "lsl.w"
+       LogicalRight => "lsr.w"
+       ArithmeticRight => "asr.w") ++
      "   r0, r0, #" ++ show count]) ++ store_word "r0" destination
 emit_instruction (LoadFloat32 destination buffer index) =
   load_word "r0" buffer ++
@@ -230,7 +233,7 @@ validate_instruction function (WordBinary operation destination left right) = do
   expect_representation "Word result" Word32 destination
   expect_representation "Word left operand" Word32 left
   expect_representation "Word right operand" Word32 right
-validate_instruction function (WordShift leftward destination source count) = do
+validate_instruction function (WordShift kind destination source count) = do
   validate_local_home function destination
   validate_local_home function source
   expect_representation "Word shift result" Word32 destination

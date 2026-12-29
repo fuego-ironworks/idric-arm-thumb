@@ -1,0 +1,47 @@
+module H264Transform
+
+-- Four outputs of one row or column, in spatial order. A half rounds down.
+TransformValue : Type
+TransformValue = Int32
+
+Residual : Type
+Residual = Int32
+
+Luma : Type
+Luma = Int32
+
+%export "arm-thumb:inverse_first"
+inverse_first : TransformValue → TransformValue → TransformValue → TransformValue → TransformValue
+inverse_first dc low middle high = (dc + middle) + (low + prim__shr_Int32 high 1)
+
+%export "arm-thumb:inverse_second"
+inverse_second : TransformValue → TransformValue → TransformValue → TransformValue → TransformValue
+inverse_second dc low middle high = (dc - middle) + (prim__shr_Int32 low 1 - high)
+
+%export "arm-thumb:inverse_third"
+inverse_third : TransformValue → TransformValue → TransformValue → TransformValue → TransformValue
+inverse_third dc low middle high = (dc - middle) - (prim__shr_Int32 low 1 - high)
+
+%export "arm-thumb:inverse_fourth"
+inverse_fourth : TransformValue → TransformValue → TransformValue → TransformValue → TransformValue
+inverse_fourth dc low middle high = (dc + middle) - (low + prim__shr_Int32 high 1)
+
+-- Only after both passes, add half of the scale factor before dividing.
+%export "arm-thumb:normalize_residual"
+normalize_residual : TransformValue → Residual
+normalize_residual value = prim__shr_Int32 (value + 32) 6
+
+-- A negative value has an all-ones sign mask. Remove its negative part,
+-- then subtract any excess above the largest 8-bit sample.
+%inline
+nonnegative : Int32 → Int32
+nonnegative value = value - prim__and_Int32 value (prim__shr_Int32 value 31)
+
+%export "arm-thumb:reconstruct_luma"
+reconstruct_luma : Luma → Residual → Luma
+reconstruct_luma prediction residual =
+  let positive = nonnegative (prediction + residual)
+  in positive - nonnegative (positive - 255)
+
+main : IO ()
+main = pure ()

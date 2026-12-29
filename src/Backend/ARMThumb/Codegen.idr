@@ -194,10 +194,9 @@ render_selected_export selected =
   "@ " ++ show selected.internal_name ++ " -> " ++ selected.external_symbol ++ "\n"
 
 private
-lower_exported_functions :
-  List ExportABI -> List (Name, Administrative_Normal_Form_Definition) -> Either String String
-lower_exported_functions [] definitions = Right ""
-lower_exported_functions (selected :: rest) definitions = do
+lower_selected :
+  List (Name, Administrative_Normal_Form_Definition) -> ExportABI -> Either String LeafFunction
+lower_selected definitions selected = do
   definition <-
     case lookup_anf_definition selected.internal_name definitions of
       Nothing =>
@@ -205,9 +204,15 @@ lower_exported_functions (selected :: rest) definitions = do
           ("No ANF definition was produced for exported function `" ++
            show selected.internal_name ++ "`")
       Just found => Right found
-  leaf <-
-    lower_leaf selected.external_symbol
-      selected.argument_representations selected.result_representation definition
+  lower_leaf selected.external_symbol
+    selected.argument_representations selected.result_representation definition
+
+private
+lower_exported_functions :
+  List ExportABI -> List (Name, Administrative_Normal_Form_Definition) -> Either String String
+lower_exported_functions [] definitions = Right ""
+lower_exported_functions (selected :: rest) definitions = do
+  leaf <- lower_selected definitions selected
   leaf_assembly <- emit_leaf leaf
   more <- lower_exported_functions rest definitions
   Right
@@ -232,6 +237,19 @@ fully_qualified_export :
 fully_qualified_export (internal_name, external_symbol) = do
   qualified_name <- toFullNames internal_name
   pure (qualified_name, external_symbol)
+
+||| Allow another instruction selector to consume this same checked leaf
+||| subset before emitting assembly. It must enforce its own ABI and layout.
+export
+checked_numerical_leaves :
+  {auto c : Ref Ctxt Defs} -> ClosedTerm -> Core (List LeafFunction)
+checked_numerical_leaves term = do
+  program <- getCompileDataWith [backend_name] False Administrative_Normal_Form term
+  names <- traverse fully_qualified_export (exported program)
+  selected <- traverse resolve_export_abi names
+  case validate_exports selected >> traverse (lower_selected (anf program)) selected of
+    Left explanation => reject_backend explanation
+    Right leaves => pure leaves
 
 private
 compile_numerical_exports :

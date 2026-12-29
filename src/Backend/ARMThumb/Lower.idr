@@ -24,7 +24,7 @@ data RawInstruction
   = RawCopy Int Int
   | RawWordConstant Int Int
   | RawWordBinary WordBinaryOperation Int Int Int
-  | RawWordShift Bool Int Int Int
+  | RawWordShift WordShiftKind Int Int Int
   | RawPacked PackedOperation Int Int Int
   | RawNarrow Int Int Int
   | RawLoadFloat32 Int Int Int
@@ -250,8 +250,8 @@ word_constant_value variable (_ :: rest) = word_constant_value variable rest
 
 private
 lower_word_shift :
-  Bool -> Int -> Int -> Int -> BuildState -> Either String BuildState
-lower_word_shift leftward destination source count_variable state = do
+  WordShiftKind -> Int -> Int -> Int -> BuildState -> Either String BuildState
+lower_word_shift kind destination source count_variable state = do
   require_bound "Word shift source" source state
   require_bound "Word shift count" count_variable state
   case word_constant_value count_variable state.raw_instructions_reversed of
@@ -261,7 +261,7 @@ lower_word_shift leftward destination source count_variable state = do
         then Left "Word shifts require a constant count from 0 through 31"
         else do
           with_destination <- bind_variable "Word shift destination" destination state
-          Right (add_instruction (RawWordShift leftward destination source count)
+          Right (add_instruction (RawWordShift kind destination source count)
             (add_constraint (HasRepresentation destination Word32)
               (add_constraint (HasRepresentation source Word32) with_destination)))
 
@@ -350,6 +350,15 @@ lower_value destination (Administrative_Normal_Form_Primitive_Value _ (I32 value
 lower_value destination (Administrative_Normal_Form_Primitive_Value _ (B32 value)) state = do
   with_destination <- bind_variable "Let destination" destination state
   Right (add_word_constant destination (cast value) with_destination)
+-- Int32 and Bits32 share these low-word operations, but differ on shift right.
+lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (Add Int32Type) [Administrative_Normal_Form_Local_Variable left, Administrative_Normal_Form_Local_Variable right]) state =
+  lower_word_binary AddWord32 destination left right state
+lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (Sub Int32Type) [Administrative_Normal_Form_Local_Variable left, Administrative_Normal_Form_Local_Variable right]) state =
+  lower_word_binary SubtractWord32 destination left right state
+lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (BAnd Int32Type) [Administrative_Normal_Form_Local_Variable left, Administrative_Normal_Form_Local_Variable right]) state =
+  lower_word_binary AndWord32 destination left right state
+lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (ShiftR Int32Type) [Administrative_Normal_Form_Local_Variable source, Administrative_Normal_Form_Local_Variable count]) state =
+  lower_word_shift ArithmeticRight destination source count state
 lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (Add Bits32Type) [Administrative_Normal_Form_Local_Variable left, Administrative_Normal_Form_Local_Variable right]) state =
   lower_word_binary AddWord32 destination left right state
 lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (Sub Bits32Type) [Administrative_Normal_Form_Local_Variable left, Administrative_Normal_Form_Local_Variable right]) state =
@@ -363,9 +372,9 @@ lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothin
 lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (BXOr Bits32Type) [Administrative_Normal_Form_Local_Variable left, Administrative_Normal_Form_Local_Variable right]) state =
   lower_word_binary XorWord32 destination left right state
 lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (ShiftL Bits32Type) [Administrative_Normal_Form_Local_Variable source, Administrative_Normal_Form_Local_Variable count]) state =
-  lower_word_shift True destination source count state
+  lower_word_shift LogicalLeft destination source count state
 lower_value destination (Administrative_Normal_Form_Primitive_Operation _ Nothing (ShiftR Bits32Type) [Administrative_Normal_Form_Local_Variable source, Administrative_Normal_Form_Local_Variable count]) state =
-  lower_word_shift False destination source count state
+  lower_word_shift LogicalRight destination source count state
 lower_value destination (Administrative_Normal_Form_Primitive_Value _ (I value)) state =
   Left
     ("Idriç Int is 64-bit in the pinned compiler; use Int32 in this " ++
@@ -502,12 +511,12 @@ resolve_instruction slots constraints (RawWordBinary operation destination left 
   expect_representation "Word binary left operand" Word32 left_local
   expect_representation "Word binary right operand" Word32 right_local
   Right (WordBinary operation destination_local left_local right_local)
-resolve_instruction slots constraints (RawWordShift leftward destination source count) = do
+resolve_instruction slots constraints (RawWordShift kind destination source count) = do
   destination_local <- resolve_local slots constraints destination
   source_local <- resolve_local slots constraints source
   expect_representation "Word shift result" Word32 destination_local
   expect_representation "Word shift source" Word32 source_local
-  Right (WordShift leftward destination_local source_local count)
+  Right (WordShift kind destination_local source_local count)
 resolve_instruction slots constraints (RawPacked operation destination left right) = do
   result <- resolve_local slots constraints destination
   first <- resolve_local slots constraints left

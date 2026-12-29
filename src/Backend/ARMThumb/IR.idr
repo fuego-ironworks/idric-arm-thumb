@@ -154,6 +154,15 @@ Show FloatUnaryOperation where
   show AbsoluteFloat32 = "absolute"
   show SquareRootFloat32 = "square-root"
 
+public export
+data WordShiftKind = LogicalLeft | LogicalRight | ArithmeticRight
+
+public export
+Show WordShiftKind where
+  show LogicalLeft = "shift-left"
+  show LogicalRight = "shift-right"
+  show ArithmeticRight = "arithmetic-right"
+
 ||| Validated runtime-free straight-line IR. Each instruction fixes the
 ||| representation required of its operands before assembly emission.
 public export
@@ -161,7 +170,7 @@ data Instruction
   = Copy Local Local
   | WordConstant Local Int
   | WordBinary WordBinaryOperation Local Local Local
-  | WordShift Bool Local Local Int
+  | WordShift WordShiftKind Local Local Int
   | Packed PackedOperation Local Local Local
   | Narrow Local Local Int
   | LoadFloat32 Local Local Local
@@ -176,8 +185,8 @@ Show Instruction where
     show destination ++ " = word " ++ show value
   show (WordBinary operation destination left right) =
     show destination ++ " = " ++ show operation ++ " " ++ show left ++ " " ++ show right
-  show (WordShift leftward destination source count) =
-    show destination ++ " = " ++ (if leftward then "shift-left " else "shift-right ") ++
+  show (WordShift kind destination source count) =
+    show destination ++ " = " ++ show kind ++ " " ++
     show source ++ " by " ++ show count
   show (Packed operation destination left right) =
     show destination ++ " = " ++ show operation ++ " " ++ show left ++ " " ++ show right

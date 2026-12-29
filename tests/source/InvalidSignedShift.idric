@@ -1,0 +1,8 @@
+module InvalidSignedShift
+
+%export "arm-thumb:invalid_signed_shift"
+invalid_signed_shift : Int32 → Int32
+invalid_signed_shift value = prim__shr_Int32 value 32
+
+main : IO ()
+main = pure ()
