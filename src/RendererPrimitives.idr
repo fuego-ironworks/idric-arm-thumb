@@ -5,6 +5,12 @@ import Prelude.LowPrecision
 
 %default total
 
+||| The pinned .idr Prelude uses primitive Float for its binary32 carrier.
+||| In .idric source the spelling Float instead selects Float16.
+public export
+Binary32Carrier : Type
+Binary32Carrier = Float
+
 ||| Explicit unboxed renderer scalar used at the ARM ABI seam.
 export
 data Float32 : Type where [external]

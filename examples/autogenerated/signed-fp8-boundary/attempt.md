@@ -78,7 +78,9 @@ QEMU, and physical device behavior remain separate evidence levels.
 
 ## Construction at the ARM export
 
-The pinned compiler's primitive Float enters as binary32. Use the nominal
+The pinned .idr compiler API calls its binary32 primitive Float. The .idric
+spelling Float means Float16, so these sources use Binary32Carrier, a transparent
+alias for the primitive defined in the existing .idr compatibility module. Use the nominal
 Prelude e4m3_from_float or e5m2_from_float before the ordinary addition.
 A carrier at 17/16 or 9/8, respectively, first rounds to one. Subtracting
 one must then produce zero. The next binary32 value must produce 1/8 or 1/4.
