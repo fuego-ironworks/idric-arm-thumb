@@ -4,15 +4,15 @@ Direct ARMv7 Thumb-2/VFP backend for Idriç, without routing numerical leaves th
 
 ## Development lines
 
-`native-arm` is the active native ARM/Thumb development line. It reconciles the former `arm-thumb-test-suite` and `branching-dispatch-fixtures` descendants.
+This draft targets the native `feature/fp8-e4m3-e5m2` line.
 
-`main` intentionally remains the separate direct-DEX line. Advancing native ARM/Thumb does not require merging this line into DEX.
+The repository default branch is a separate direct-DEX line.
 
 The first slice is deliberately small. It compiles an exported, closure-free function whose arguments and result are `RendererPrimitives.Float32` and whose body is made from local copies, Float32 addition, and Float32 multiplication.
 
 ```text
 .idric source
-  -> current Idriç parser/typechecker/erasure
+  -> pinned Idriç parser/typechecker/erasure
   -> Compiler.ANF
   -> validated runtime-free leaf IR
   -> deterministic Thumb-2/VFP .S
@@ -31,7 +31,7 @@ evaluate_affine a x b =
 The backend is pinned to Idriç commit:
 
 ```text
-081b9cde0591154839fb5d80d76e5570e0436300
+ad674be3e2f0eade5cd007c419a0f0c048548d6a
 ```
 
 That compiler deliberately remains implemented on the current Idris 2 internals, so this backend uses its existing `Compiler.ANF` custom-codegen seam instead of creating a second competing Idriç IR.
@@ -41,7 +41,7 @@ That compiler deliberately remains implemented on the current Idris 2 internals,
 - Android `armeabi-v7a`
 - ARMv7-A, Thumb-2
 - VFPv3-D16 scalar Float32 arithmetic
-- softfp C boundary: up to four Float32 words enter through `r0`-`r3`; the Float32 result leaves as raw bits in `r0`
+- softfp C boundary with up to four one-word arguments in `r0`–`r3` and a one-word result in `r0`
 - 8-byte-aligned stack frame
 - no heap, GC, closures, or Idris runtime in the emitted numerical leaf
 
@@ -57,31 +57,14 @@ make verify IDRIC=/path/to/Idric/build/exec/idris2
 
 GitHub Actions performs that path from a clean checkout by bootstrapping the exact pinned Idriç revision first.
 
-## Current boundary
+## Numerical leaves
 
-Accepted now:
-
-- one exported runtime-free function at a time or multiple independent exports
-- zero to four explicit `Float32` arguments
-- `Float32` result
-- local copies
-- `float32_add`
-- `float32_multiply`
-
-Rejected now:
-
-- integers and Float32 constants
-- buffers and loads
-- subtract/divide/negate/abs/sqrt
-- branches and comparisons
-- recursion or general calls
-- constructors, closures, allocation, strings, IO, JNI, or Android lifecycle code
-
-The older `idris-arm-backend` remains useful reference code for the broader arithmetic/buffer subset. This repository is the Idriç-specific line and advances only when the current Idriç compiler accepts and verifies the slice.
-
-## Next slice
-
-After this affine path is green: bring back the remaining proven Float32 operations and caller-owned `Float32Buffer` loads, then add comparisons and a constrained tail loop for Horner evaluation.
+The affine example is the first fixture. `examples/Operations.idric` also
+exercises Float32 subtraction, division, negation, absolute value, square
+root and caller-owned buffer loads. `examples/Scalars.idric` covers narrow
+conversions, arithmetic and storage. See [the test guide](tests/README.md)
+for executable checks. General recursion, closures and allocation remain
+outside the numerical leaf ABI.
 
 ## Cortex-A55 side research
 
@@ -102,3 +85,31 @@ wider temporary computational headroom is deliberately deferred; it is not the
 selected policy. See
 [`notes/compact-storage-wider-computation.md`](notes/compact-storage-wider-computation.md)
 and issue #98.
+
+## Signed FP8 versus unsigned research storage
+
+The signed eight-bit arithmetic formats are E4M3 and E5M2. The historical
+compiler Prelude supplies both source types. Each ordinary addition,
+subtraction, multiplication or division widens to Float32 for one operation,
+then immediately rounds back to its own format with ties to even.
+E4M3 has no infinity encoding and E5M2 does.
+
+`RendererPrimitives.OotomoE5M3` is an unsigned storage byte. The backend
+rejects bare E5M3 at the exported ABI. `ootomo_e5m3_to_float32` decodes a
+raw storage byte to the midpoint of its bin. `float32_to_ootomo_e5m3`
+now returns an `OotomoE5M3Encoding` word. Callers must check it before
+storing a byte. Values in [2⁻¹⁵, 2¹⁷) yield codes 0 through 255. All other
+inputs yield 256. `observe_ootomo_e5m3_encoding` decodes a valid result
+and produces quiet NaN on refusal. No storage code is reserved.
+
+`make ootomo_e5m3-observe` preserves the unsigned research measurements as a
+separate codec experiment. The scalar selftest additionally checks all 254
+finite E4M3 bytes and 248 finite E5M2 bytes, signed zeros, subnormals, midpoint
+ties, saturation, NaN, and the different infinity policies. The required verify
+workflow compiles the real `.idric` positive and negative fixtures under
+`examples/autogenerated/signed-fp8-boundary` and checks out the PR head explicitly.
+
+These are historical-compiler source/ARM/QEMU checks. The canonical Idriç
+Float32 seam and current canonical FP8-source integration remain required by
+[the correction envelope](https://github.com/isomorphisms/flexible-pipes/issues/83).
+The separate DEX line and signed nine-bit IDK experiment are unaffected.

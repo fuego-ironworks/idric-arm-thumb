@@ -13,9 +13,23 @@ data Representation
   | E4M3Value
   | E5M2Value
   | E3M2Value
-  | E5M3Value
+  | OotomoE5M3Value
+  | OotomoEncodingValue
   | Float32
   | Float32Pointer
+
+||| One result policy for source admission, ANF lowering and final emission.
+public export
+is_scalar_result : Representation -> Bool
+is_scalar_result Float32 = True
+is_scalar_result Bits8Value = True
+is_scalar_result Float16Value = True
+is_scalar_result E4M3Value = True
+is_scalar_result E5M2Value = True
+is_scalar_result E3M2Value = True
+is_scalar_result OotomoE5M3Value = True
+is_scalar_result OotomoEncodingValue = True
+is_scalar_result _ = False
 
 public export
 Eq Representation where
@@ -25,7 +39,8 @@ Eq Representation where
   E4M3Value == E4M3Value = True
   E5M2Value == E5M2Value = True
   E3M2Value == E3M2Value = True
-  E5M3Value == E5M3Value = True
+  OotomoE5M3Value == OotomoE5M3Value = True
+  OotomoEncodingValue == OotomoEncodingValue = True
   Float32 == Float32 = True
   Float32Pointer == Float32Pointer = True
   _ == _ = False
@@ -38,7 +53,8 @@ Show Representation where
   show E4M3Value = "E4M3"
   show E5M2Value = "E5M2"
   show E3M2Value = "E3M2"
-  show E5M3Value = "E5M3"
+  show OotomoE5M3Value = "OotomoE5M3"
+  show OotomoEncodingValue = "OotomoE5M3Encoding"
   show Float32 = "Float32"
   show Float32Pointer = "Float32Pointer"
 
@@ -49,6 +65,7 @@ data NarrowFloatFormat
   | FP8E5M2
   | FP6E3M2
   | OotomoE5M3
+  | OotomoEncoding
 
 public export
 Eq NarrowFloatFormat where
@@ -57,6 +74,7 @@ Eq NarrowFloatFormat where
   FP8E5M2 == FP8E5M2 = True
   FP6E3M2 == FP6E3M2 = True
   OotomoE5M3 == OotomoE5M3 = True
+  OotomoEncoding == OotomoEncoding = True
   _ == _ = False
 
 public export
@@ -65,7 +83,8 @@ Show NarrowFloatFormat where
   show FP8E4M3 = "E4M3"
   show FP8E5M2 = "E5M2"
   show FP6E3M2 = "E3M2"
-  show OotomoE5M3 = "E5M3"
+  show OotomoE5M3 = "OotomoE5M3"
+  show OotomoEncoding = "OotomoE5M3Encoding"
 
 public export
 format_representation : NarrowFloatFormat -> Representation
@@ -73,7 +92,8 @@ format_representation Binary16 = Float16Value
 format_representation FP8E4M3 = E4M3Value
 format_representation FP8E5M2 = E5M2Value
 format_representation FP6E3M2 = E3M2Value
-format_representation OotomoE5M3 = E5M3Value
+format_representation OotomoE5M3 = OotomoE5M3Value
+format_representation OotomoEncoding = OotomoEncodingValue
 
 public export
 data NarrowBinaryOperation

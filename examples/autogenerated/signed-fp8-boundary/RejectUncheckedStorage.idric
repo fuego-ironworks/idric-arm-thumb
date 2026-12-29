@@ -1,0 +1,11 @@
+module RejectUncheckedStorage
+
+import RendererPrimitives
+
+%export "arm-thumb:reject_unchecked_storage"
+reject_unchecked_storage : RendererPrimitives.Float32 → RendererPrimitives.Float32
+reject_unchecked_storage value =
+  ootomo_e5m3_to_float32 (float32_to_ootomo_e5m3 value)
+
+main : IO ()
+main = pure ()
