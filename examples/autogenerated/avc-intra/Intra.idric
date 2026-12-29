@@ -1,0 +1,116 @@
+module Intra
+
+import Backend.ARMThumb.Structured
+import Shared
+import Cavlc
+import Reconstruct
+
+-- One unescaped IDR NAL, one slice for the whole picture. The framing
+-- adapter has checked the 320×240 parameter sets. Each IDR starts at
+-- frame_num zero, with fixed QP 26 and deblocking disabled.
+header : List Step
+header =
+  [ Require (above InputSize 3), Require (below InputSize 131073)
+  , Require (same (ByteAt InputBytes 0) 101), SetLocal position 8 ] ++
+  expect 0 ++ expect 7 ++ expect 0 ++ read_bits 4 ++
+  [ Require (same code 0), Call "unsigned_code", Require (below code 65536) ] ++
+  read_bits 2 ++ [Require (same code 0)] ++ expect 0 ++ expect 1
+
+chroma_mode, coded_chroma, coded_luma, tile, has_ac, tiles, clear_at : Value
+chroma_mode = Local 78
+coded_chroma = Local 79
+coded_luma = Local 80
+tile = Local 81
+has_ac = Local 82
+tiles = Local 83
+clear_at = Local 84
+
+-- Retain just the bottom edge of each finished block column and
+-- rightmost edge of each row. The first block of a plane cannot read
+-- uninitialized storage. The luma DC token uses the context of tile 0
+-- without itself changing the neighbouring AC counts (H.264 9.2.1).
+upper_slot, side_slot, has_left, has_top : Value
+upper_slot = Local 85
+side_slot = Local 86
+has_left = Local 87
+has_top = Local 88
+
+context_slots : List Step
+context_slots =
+  [ SetLocal side_slot (plane_id × 4 + tile_y)
+  , Decide plane_id
+      [SetLocal upper_slot ((plane_id - 1) × 40 + column × 2 + tile_x)]
+      [SetLocal upper_slot (column × 4 + tile_x)] ]
+
+read_context : List Step
+read_context =
+  [ SetLocal has_left (above (column + tile_x) 0)
+  , SetLocal has_top (above (row + tile_y) 0)
+  , SetLocal context_count 0
+  , Decide has_left [SetLocal context_count (WordAt 7 side_slot)] []
+  , Decide has_top
+      [ Decide plane_id
+          [SetLocal context_count (context_count + WordAt 6 upper_slot)]
+          [SetLocal context_count (context_count + WordAt 5 upper_slot)]
+      , Decide has_left [SetLocal context_count (right_by (context_count + 1) 1)] [] ] [] ]
+
+-- The 16 luma blocks visit each 8×8 group in turn. The four
+-- chroma blocks per component use the first group only.
+decode_tiles : List Step
+decode_tiles =
+  [ SetLocal tile 0
+  , While (below tile tiles)
+      [ SetLocal tile_x (both (right_by tile 1) 2 + both tile 1)
+      , SetLocal tile_y (both (right_by tile 2) 2 + both (right_by tile 1) 1)
+      , Call "context_slots"
+      , Decide has_ac
+          [ Call "read_context", SetLocal maximum 15, Call "cavlc" ]
+          [ SetLocal total_coeff 0 ]
+      , SetWord 7 side_slot total_coeff
+      , Decide plane_id [SetWord 6 upper_slot total_coeff] [SetWord 5 upper_slot total_coeff]
+      , Call "add_tile", advance tile ] ]
+
+-- H.264 table 7-11. Types 1..24 cover four modes, three chroma
+-- patterns and the two possible luma AC flags. Reject I4 and PCM.
+macroblock : List Step
+macroblock =
+  [ Call "unsigned_code", Require (above code 0), Require (below code 25)
+  , SetLocal code (code - 1), SetLocal mode (both code 3)
+  , SetLocal coded_luma (above code 11)
+  , SetLocal coded_chroma (right_by (code - 12 × coded_luma) 2)
+  , Call "unsigned_code", Require (below code 4), SetLocal chroma_mode code ] ++
+  expect 0 ++
+  [ SetLocal plane_id 0, Call "predict_plane"
+  , SetLocal tile_x 0, SetLocal tile_y 0, Call "context_slots", Call "read_context"
+  , SetLocal maximum 16, Call "cavlc", Call "luma_dc"
+  , SetLocal has_ac coded_luma, SetLocal tiles 16, Call "decode_tiles"
+  -- Both chroma DC arrays precede either component's AC coefficients.
+  , Decide coded_chroma
+      [ SetLocal plane_id 1
+      , While (below plane_id 3)
+          [ SetLocal maximum 4, SetLocal context_count (0 - 1)
+          , Call "cavlc", Call "chroma_dc", advance plane_id ] ]
+      [ SetLocal clear_at 16
+      , While (below clear_at 24) [SetWord 2 clear_at 0, advance clear_at] ]
+  , SetLocal has_ac (same coded_chroma 2), SetLocal tiles 4
+  , SetLocal plane_id 1, SetLocal mode chroma_mode
+  , While (below plane_id 3)
+      [ Call "predict_plane", Call "decode_tiles", advance plane_id ] ]
+
+decode_intra : List Step
+decode_intra =
+  [ Call "header", SetLocal row 0
+  , While (below row 15)
+      [ SetLocal column 0
+      , While (below column 20) [Call "macroblock", advance column]
+      , advance row ]
+  , Call "read_bit", Require (same next_bit 1), Call "align_zero"
+  , Require (same position (InputSize × 8)) ]
+
+main : IO ()
+main = putStr (emit_with_tables (Memory 3460 115200 96 96 8) "decode_intra" decode_intra
+  ([ ("header", header), ("read_bit", read_bit), ("collect", collect), ("unary", unary)
+   , ("unsigned_code", unsigned_code), ("align_zero", align_zero)
+   , ("context_slots", context_slots), ("read_context", read_context)
+   , ("decode_tiles", decode_tiles), ("macroblock", macroblock) ] ++
+   cavlc_helpers ++ reconstruct_helpers) cavlc_tables)

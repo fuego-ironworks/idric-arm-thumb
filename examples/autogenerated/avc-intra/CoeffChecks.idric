@@ -1,0 +1,44 @@
+module CoeffChecks
+
+import Backend.ARMThumb.Structured
+import Shared
+import Cavlc
+
+-- A fixture carries nC + 1, maximum, bit count, expected TotalCoeff,
+-- 16 signed little-endian levels and the right-aligned code. InputSize
+-- therefore ends exactly at the test boundary, even for partial bytes.
+wanted, cursor, expected_index, expected_level : Value
+wanted = Local 18
+cursor = Local 19
+expected_index = Local 20
+expected_level = Local 21
+
+check_levels : List Step
+check_levels =
+  [ Require (same total_coeff wanted), Require (same position (InputSize × 8))
+  , SetLocal cursor 0
+  , While (below cursor 16)
+      [ SetLocal expected_index (4 + cursor × 2)
+      , SetLocal expected_level (ByteAt InputBytes expected_index +
+                                ByteAt InputBytes (expected_index + 1) × 256)
+      , Require (same (WordAt 0 cursor) (signed_right (left_by expected_level 16) 16))
+      , advance cursor ] ]
+
+-- Maximum zero selects a direct probe of the immutable zigzag table.
+-- With an invalid index the load itself must fail. A subsequent test
+-- of the loaded value could hide a missing bounds check.
+probe : List Step
+probe =
+  [ SetLocal context_count (ByteAt InputBytes 0 - 1)
+  , SetLocal maximum (ByteAt InputBytes 1)
+  , SetLocal position (InputSize × 8 - ByteAt InputBytes 2)
+  , SetLocal wanted (ByteAt InputBytes 3)
+  , Decide maximum
+      [ Call "cavlc", Decide (different wanted 255) check_levels [] ]
+      [ SetLocal cursor (Lookup "cavlc_scan" context_count)
+      , Decide (different wanted 255) [Require (same cursor wanted)] [] ] ]
+
+main : IO ()
+main = putStr (emit_with_tables (Memory 292 8 40 16 2) "probe" probe
+  ([("read_bit", read_bit), ("collect", collect), ("unary", unary)] ++ cavlc_helpers)
+  cavlc_tables)
