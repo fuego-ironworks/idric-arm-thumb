@@ -43,6 +43,8 @@ shifts at 31, 32, 33, 255, 256 and 257, and potential collisions between
 branch and table labels. An eight-term sum originally failed only when
 right-nested on Thumb. Delaying the first local frees one register for
 the remaining sum. Both groupings now produce 36. Right-nested subtraction
-produces −4. In local negative runs swapping the outer subtraction operands
+produces −4. A ninth operand subtracts this result from zero. This
+forces the delayed left operand on both targets and must produce 4.
+In local negative runs swapping the outer subtraction operands
 on Thumb or removing the out-of-range shift correction on AArch64 caused
 the caller to return 8 as expected.

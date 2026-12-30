@@ -18,7 +18,9 @@ word_program =
       ([Decide 1 [Call "entry"] [Require 0]] ++ map load [0,1,2,3,4,5,6,7] ++
        [ check (foldl (+) (Local 0) (map Local [1,2,3,4,5,6,7])) 36
        , check (foldr (+) (Local 7) values) 36
-       , check (foldr (-) (Local 7) values) (0 - 4) ])
+       , check (foldr (-) (Local 7) values) (0 - 4)
+       -- The ninth operand exceeds even AArch64's eight registers.
+       , check (0 - foldr (-) (Local 7) values) 4 ])
       [("entry",
         [ Decide 1 [check (Combine Shift 1 31) sign_bit] [Require 0]
         , check (Combine UnsignedRight sign_bit 31) 1
