@@ -1,0 +1,7 @@
+module Generate
+
+import Backend.ARMThumb.Structured
+import Decode
+
+main : IO ()
+main = putStr (emit_structured picture_program)

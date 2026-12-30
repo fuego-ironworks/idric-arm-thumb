@@ -1,6 +1,5 @@
 module Intra
 
-import Backend.ARMThumb.Structured
 import Shared
 import Cavlc
 import Reconstruct
@@ -107,10 +106,11 @@ decode_intra =
   , Call "read_bit", Require (same next_bit 1), Call "align_zero"
   , Require (same position (InputSize × 8)) ]
 
-main : IO ()
-main = putStr (emit_with_tables (Memory 3460 115200 96 96 8) "decode_intra" decode_intra
+export
+intra_program : Program
+intra_program = Kernel "decode_intra" (Memory 115200 96 96 8) decode_intra
   ([ ("header", header), ("read_bit", read_bit), ("collect", collect), ("unary", unary)
    , ("unsigned_code", unsigned_code), ("align_zero", align_zero)
    , ("context_slots", context_slots), ("read_context", read_context)
    , ("decode_tiles", decode_tiles), ("macroblock", macroblock) ] ++
-   cavlc_helpers ++ reconstruct_helpers) cavlc_tables)
+   cavlc_helpers ++ reconstruct_helpers) cavlc_tables

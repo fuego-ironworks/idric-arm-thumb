@@ -1,6 +1,6 @@
 module Shared
 
-import public Backend.ARMThumb.Structured
+import public Backend.Structured
 
 public export
 same, different, below, above, both, either_bit, left_by, right_by, signed_right : Value -> Value -> Value

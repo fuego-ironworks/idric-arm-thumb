@@ -6,6 +6,7 @@ FFMPEG ?= ffmpeg
 ARM_FLAGS := -march=armv7-a -mthumb -mfloat-abi=softfp
 ASSEMBLE := $(ARM_CLANG) --target=armv7a-linux-androideabi33 $(ARM_FLAGS) -fPIC
 LINK := $(ARM_CLANG) --target=armv7a-linux-gnueabihf $(ARM_FLAGS) -fuse-ld=lld -nostdlib -static -Wl,-e,_start
+IR := ../../../src/Backend/Structured.idr ../../../src/Backend/Structured/Assembly.idr
 BACKEND := ../../../src/Backend/ARMThumb/Structured.idr
 INPUT ?= ../avc-player/camera.yuv
 X264 := -c:v libx264 -preset ultrafast -threads 1 -profile:v baseline -x264-params keyint=1:qp=26:ipratio=1:no-deblock=1:chroma-qp-offset=0:psy=0:aud=1
@@ -27,13 +28,13 @@ build/ffmpeg.yuv: camera.264
 	test "$$(wc -c < build/reference.yuv)" -eq 17280000
 	mv build/reference.yuv $@
 
-build/backend: $(BACKEND)
+build/backend: $(IR) $(BACKEND) Makefile
 	mkdir -p build
 	$(IDRIC) --source-dir ../../../src --build-dir "$(CURDIR)/build" --check $(BACKEND)
 	touch $@
 
-build/generated.S: Intra.idric Reconstruct.idr Shared.idr Cavlc.idr build/backend
-	IDRIS2_PATH="$(CURDIR)/build/ttc" $(IDRIC) --build-dir build -o generate Intra.idric
+build/generated.S: Generate.idric Intra.idric Reconstruct.idr Shared.idr Cavlc.idr build/backend
+	IDRIS2_PATH="$(CURDIR)/build/ttc" $(IDRIC) --build-dir build -o generate Generate.idric
 	build/exec/generate > build/listing.tmp
 	mv build/listing.tmp $@
 

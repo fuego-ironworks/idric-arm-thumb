@@ -39,6 +39,6 @@ probe =
       , Decide (different wanted 255) [Require (same cursor wanted)] [] ] ]
 
 main : IO ()
-main = putStr (emit_with_tables (Memory 292 8 40 16 2) "probe" probe
+main = putStr (emit_structured (Kernel "probe" (Memory 8 40 16 2) probe
   ([("read_bit", read_bit), ("collect", collect), ("unary", unary)] ++ cavlc_helpers)
-  cavlc_tables)
+  cavlc_tables))

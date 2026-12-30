@@ -1,0 +1,7 @@
+module Generate
+
+import Backend.ARMThumb.Structured
+import Intra
+
+main : IO ()
+main = putStr (emit_structured intra_program)
