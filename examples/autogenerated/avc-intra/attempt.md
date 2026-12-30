@@ -18,7 +18,8 @@ macroblocks. Both planes of chroma have AC and DC coefficients. Filtering
 is disabled in the stream. No bitstream edits, decoded samples or encoder
 decisions are passed to the generated program.
 
-[Intra.idric](Intra.idric) constructs the program. [Shared.idr](Shared.idr)
+[Intra.idric](Intra.idric) exports the shared `intra_program`.
+[Generate.idric](Generate.idric) selects the Thumb emitter. [Shared.idr](Shared.idr)
 supplies the bounded bit reader. [Cavlc.idr](Cavlc.idr) turns the codewords
 in [ITU-T H.264 (11/2007)](https://www.itu.int/rec/T-REC-H.264-200711-S/en)
 section 9.2 into prefix trees at generation time. Decoding selects the

@@ -3,53 +3,11 @@ module Backend.ARMThumb.Structured
 -- Thumb for structured, imperative kernels. r4/r5 hold input and byte count,
 -- r6 the optional reference, r7 the destination. r11 addresses the stack
 -- arena across local calls. r12 is the dedicated address temporary.
+import Backend.Structured
+import Backend.Structured.Assembly
 import Data.String
 
-public export
-data Span = InputBytes | ReferenceBytes | OutputBytes
-
-public export
-data Binary = Plus | Minus | Times | Both | EitherBits | Shift | UnsignedRight | SignedRight
-            | Same | Different | Below | AtMost | Above | AtLeast
-
-public export
-data Value = Literal Integer
-           | Local Int
-           | InputSize
-           | HasReference
-           | ByteAt Span Value
-           | WordAt Int Value
-           | Lookup String Value
-           | Combine Binary Value Value
-
-public export
-Num Value where
-  fromInteger = Literal
-  (+) = Combine Plus
-  (*) = Combine Times
-
-public export
-Neg Value where
-  negate v = Combine Minus 0 v
-  (-) = Combine Minus
-
-public export
-data Step = SetLocal Value Value
-          | SetWord Int Value Value
-          | SetByte Value Value
-          | Require Value
-          | Decide Value (List Step) (List Step)
-          | While Value (List Step)
-          | Call String
-
-public export
-record Layout where
-  constructor Memory
-  frameBytes : Int
-  planeBytes : Int
-  slotCount : Int
-  tableSize : Int
-  tableCount : Int
+%default covering
 
 ins : List String -> List String
 ins = map ("    " ++)
@@ -102,7 +60,7 @@ buffer layout region index =
   let (check, base) = case region of
                          ReferenceBytes => (the (List String) ["cmp r6, #0", "beq.w .Lfailed"], "r6")
                          _ => ([], "r7")
-   in (load_number "r12" (cast layout.planeBytes) ++
+   in (load_number "r12" (cast layout.spanBytes) ++
        ins (check ++ ["cmp " ++ index ++ ", r12", "bhs.w .Lfailed"]), base)
 
 emit_value : Layout -> List String -> Value -> List String
@@ -123,7 +81,7 @@ emit_value layout regs@(a::rest) (WordAt number index) =
 -- beyond ADR's immediate range and needs no loader relocations. Register
 -- ADD reads the Thumb PC (the address of that instruction plus four).
 emit_value layout regs@(a::rest) (Lookup name index) =
-  let label = ".Llookup_" ++ name
+  let label = lookup_label name
       delta = "(" ++ label ++ " - (1f + 4))" in
     emit_value layout regs index ++
     ins ["movw r12, #:lower16:" ++ label ++ "_length",
@@ -132,7 +90,10 @@ emit_value layout regs@(a::rest) (Lookup name index) =
          "1: add r12, pc", "ldr " ++ a ++ ", [r12, " ++ a ++ ", lsl #2]"]
 emit_value layout [a] (Combine _ _ _) = [".error \"expression too deep\""]
 emit_value layout regs@(a::b::rest) (Combine op x y) =
-  emit_value layout regs x ++ emit_value layout (b::rest) y ++ ins (binary op a b)
+  let operands = if delay_left (length (b::rest)) x y
+                    then emit_value layout (b::a::rest) y ++ emit_value layout (a::rest) x
+                    else emit_value layout regs x ++ emit_value layout (b::rest) y
+   in operands ++ ins (binary op a b)
 
 registers : List String
 registers = ["r0","r1","r2","r3","r8","r9","r10"]
@@ -177,25 +138,18 @@ mutual
 procedure : Layout -> (String, List Step) -> List String
 procedure layout (name, body) =
   [".thumb_func", ".Lproc_" ++ name ++ ":", "    push {r12, lr}"] ++
-  steps layout (".L" ++ name) 0 body ++ ins ["pop {r12, pc}"]
+  steps layout (procedure_path name) 0 body ++ ins ["pop {r12, pc}"]
 
 constant_array : (String, List Integer) -> List String
-constant_array (name, values) =
-  let label = ".Llookup_" ++ name
-      count = length values
-   in if count == 0 || count > 65535 || any (\v => v < -2147483648 || v > 4294967295) values
-      then [".error \"invalid constant array\""]
-      else [".p2align 2", ".equ " ++ label ++ "_length, " ++ show count, label ++ ":"] ++
-           ins (map (\v => ".word " ++ show v) values)
+constant_array array = [".p2align 2", constant_length array] ++ constant_words array
 
-export
-emit_with_tables : Layout -> String -> List Step -> List (String, List Step) ->
-                   List (String, List Integer) -> String
-emit_with_tables layout symbol body helpers arrays =
-  let bytes = layout.frameBytes
-      frame = show bytes
-      required = 4 * (layout.slotCount + layout.tableCount * layout.tableSize)
-   in if bytes < required || bytes > 4092 || mod bytes 8 /= 4
+-- Nine saved words leave SP four bytes short of an eight-byte boundary.
+emit_kernel : Program -> String
+emit_kernel (Kernel symbol layout body helpers arrays) =
+  let bytes = workspace_bytes layout
+      aligned = ((bytes + 3) `div` 8) * 8 + 4
+      frame = show aligned
+   in if aligned > 4092
         then ".error \"invalid workspace layout\""
         else unlines $
           [".syntax unified", ".arch armv7-a", ".thumb", ".text", ".p2align 2",
@@ -211,6 +165,5 @@ emit_with_tables layout symbol body helpers arrays =
           [".size " ++ symbol ++ ", .-" ++ symbol, ".section .note.GNU-stack,\"\",%progbits"]
 
 export
-emit_structured : Layout -> String -> List Step -> List (String, List Step) -> String
-emit_structured layout symbol body helpers =
-  emit_with_tables layout symbol body helpers []
+emit_structured : Program -> String
+emit_structured = checked_assembly emit_kernel

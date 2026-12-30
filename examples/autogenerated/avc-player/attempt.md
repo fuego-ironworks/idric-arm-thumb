@@ -56,7 +56,8 @@ fractional sampling, B picture, arbitrary resolution, audio or seeking here.
 ## Compilation and reproduction
 
 [Decode.idric](Decode.idric) constructs an imperative program in an embedded
-language. The [structured emitter](../../../src/Backend/ARMThumb/Structured.idr)
+language. It exports `picture_program` without importing an emitter.
+[Generate.idric](Generate.idric) selects Thumb. The [structured emitter](../../../src/Backend/ARMThumb/Structured.idr)
 lowers its operations to Thumb-2. The Idriç compiler and Chez run on the build
 host only. This is a second, explicit route next to the ARM ANF leaf backend.
 It does not provide general recursion or memory mutation to arbitrary Idriç
@@ -93,11 +94,12 @@ versions of the host scaler can yield different input samples.
 | ARM assembly | 4655b8e22ff18a692f2ec5b8cd0461c3ff5cb1c9e8971d1fd2a66cbe38434cb7 |
 | Decoded YUV | 7017988081012e30642c1270be30823f456d1492955864c9a04dff6d2b0ebff6 |
 
-The emitter checks each indexed access. The caller owns exact span sizes,
-non-aliasing, an acyclic helper graph, initialized locals and loop progress.
+The emitter checks each indexed access. The shared validator checks helper
+names and rejects recursion. The caller owns exact span sizes and non-aliasing.
+The program remains responsible for initialized locals and loop progress.
 The tests reject a missing reference, a skip run of 301, a missing stop bit
 and removal of the last byte of each of the 150 slices. The next compiler
-step is to check helper calls and local initialization statically. A branch
+step is to check initialization across branches and helper calls. A branch
 that initializes a motion component on just one path should fail to compile
 before lowering. A branch that initializes it on both paths should run here.
 No phone timing follows from emulation.

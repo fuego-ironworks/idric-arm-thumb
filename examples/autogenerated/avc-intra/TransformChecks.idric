@@ -1,4 +1,5 @@
 module TransformChecks
+import Backend.ARMThumb.Structured
 import Shared
 import Reconstruct
 
@@ -72,4 +73,4 @@ probe =
   , Require (same (ByteAt OutputBytes 12) 128), Require (same (ByteAt OutputBytes 975) 128) ]
 
 main : IO ()
-main = putStr (emit_structured (Memory 3460 115200 96 96 8) "probe" probe reconstruct_helpers)
+main = putStr (emit_structured (Kernel "probe" (Memory 115200 96 96 8) probe reconstruct_helpers []))

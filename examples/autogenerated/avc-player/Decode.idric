@@ -1,10 +1,10 @@
 module Decode
 
-import Backend.ARMThumb.Structured
+import Backend.Structured
 
 -- One slice per picture. The caller has verified the two parameter sets
 -- and removed emulation prevention bytes. No pixels arrive from the host.
--- The functions here construct a structured program for the ARM emitter.
+-- The functions here construct a structured program for either emitter.
 
 same, different, below, above, both, either_bit, left_by, right_by, signed_right : Value → Value → Value
 same = Combine Same
@@ -321,8 +321,9 @@ decode_picture =
   , Call "read_bit", Require (same next_bit 1), Call "align_zero"
   , Require (same position (InputSize × 8)) ]
 
-main : IO ()
-main = putStr (emit_structured (Memory 3860 115200 64 300 3) "decode_picture" decode_picture
+export
+picture_program : Program
+picture_program = Kernel "decode_picture" (Memory 115200 64 300 3) decode_picture
   [ ("header", header), ("read_bit", read_bit), ("collect", collect), ("unary", unary)
   , ("unsigned_code", unsigned_code), ("signed_code", signed_code), ("align_zero", align_zero)
   , ("predict_motion", predict_motion), ("skip_motion", skip_motion)
@@ -330,4 +331,4 @@ main = putStr (emit_structured (Memory 3860 115200 64 300 3) "decode_picture" de
   , ("predicted_plane", copy_plane ReferenceBytes pitch)
   , ("literal_block", literal_block), ("predicted_block", predicted_block)
   , ("read_token", read_token), ("read_level", read_level), ("add_dc", add_dc)
-  , ("residual", residual), ("inter_block", inter_block), ("move_forward", move_forward) ])
+  , ("residual", residual), ("inter_block", inter_block), ("move_forward", move_forward) ] []
