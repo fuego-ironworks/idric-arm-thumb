@@ -1,0 +1,14 @@
+module Distance
+
+import StructuredInput
+
+%default total
+
+%export "structured:sample_distance"
+sample_distance : InputSpan → Bits32
+sample_distance input =
+  let difference = read_byte input 0 - read_byte input 1
+  in if difference > 255 then 0 - difference else difference
+
+main : IO ()
+main = pure ()

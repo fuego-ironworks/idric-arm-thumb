@@ -1,0 +1,33 @@
+module Delimiter
+
+import StructuredInput
+
+%default total
+
+-- The next offset increases by one until the limit or a checked read
+-- ends the search. The totality checker cannot use that word bound.
+covering
+seek : InputSpan → Bits32 → Bits32 → Bits32
+seek input delimiter offset =
+  case offset of
+    256 ⇒ 256
+    _ ⇒ if read_byte input (offset + 1) ≟ delimiter
+           then offset
+           else seek input delimiter (offset + 1)
+
+-- Tab, line feed or comma. 256 lies outside the byte range.
+delimiter_byte : Bits32 → Bits32
+delimiter_byte 0 = 9
+delimiter_byte 1 = 10
+delimiter_byte 2 = 44
+delimiter_byte _ = 256
+
+%export "structured:find_delimiter"
+covering
+find_delimiter : InputSpan → Bits32
+find_delimiter input =
+  let delimiter = delimiter_byte (read_byte input 0)
+  in if delimiter ≟ 256 then 256 else seek input delimiter 0
+
+main : IO ()
+main = pure ()

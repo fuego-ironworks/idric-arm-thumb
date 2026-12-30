@@ -1,0 +1,20 @@
+module NonTail
+
+import StructuredInput
+
+%default total
+
+covering
+count : InputSpan → Bits32 → Bits32
+count input offset =
+  case read_byte input offset of
+    0 ⇒ 0
+    _ ⇒ 1 + count input (offset + 1)
+
+%export "structured:non_tail"
+covering
+non_tail : InputSpan → Bits32
+non_tail input = count input 0
+
+main : IO ()
+main = pure ()

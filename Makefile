@@ -8,6 +8,7 @@ ARM_OBJDUMP ?= $(dir $(ARM_CLANG))llvm-objdump
 CORPUS ?=
 
 BACKEND_SOURCES := $(wildcard src/Backend/ARMThumb/*.idr) src/RendererPrimitives.idr backend.ipkg renderer-primitives.ipkg
+BACKEND_SOURCES += src/StructuredInput.idr src/Backend/Structured.idr $(wildcard src/Backend/Structured/*.idr)
 DRIVER := build/exec/idric-arm-thumb
 PRINT_ASCII_ASSEMBLY := build/exec/print-ascii.arm-thumb.S
 PRINT_ASCII_EXEC := build/exec/print-ascii
@@ -40,6 +41,10 @@ check: check-compiler
 	$(IDRIC) --typecheck backend.ipkg
 
 driver: $(DRIVER)
+
+.PHONY: structured-functions
+structured-functions: $(DRIVER)
+	$(MAKE) -f tests/structured-functions.mk ARM_ROOT=$(CURDIR) DRIVER=$(CURDIR)/$(DRIVER) ARCH=thumb
 
 $(DRIVER): $(BACKEND_SOURCES)
 	IDRIS2_INC_CGS= $(IDRIC) --typecheck renderer-primitives.ipkg

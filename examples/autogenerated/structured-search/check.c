@@ -10,8 +10,10 @@ __asm__(".text\n.thumb\n.global _start\n.thumb_func\n_start:\n"
 #endif
 
 typedef unsigned char byte;
+#ifndef SEARCH_ONLY
 extern unsigned check_words(const byte *input, unsigned length,
                             const byte *reference, byte *output);
+#endif
 extern unsigned find_delimiter(const byte *input, unsigned length,
                                const byte *reference, byte *output);
 
@@ -50,7 +52,9 @@ int check_search(void)
     if (!matches(record, 3, 1, 0)) return 6;
     record[0] = 255;
     if (!matches(record, 3, 1, 0)) return 7;
+#ifndef SEARCH_ONLY
     byte sentinel = 0x5a;
     if (check_words(record, 0, 0, &sentinel) != 0 || sentinel != 0x5a) return 8;
+#endif
     return 0;
 }

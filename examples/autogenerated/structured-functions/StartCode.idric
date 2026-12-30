@@ -1,0 +1,26 @@
+module StartCode
+
+import StructuredInput
+
+%default total
+
+-- At each offset, newer is the second byte of the window and older
+-- the first. Advance by one even in a long run of zero bytes.
+-- The word-sized offset reaches 256 before it can wrap.
+covering
+scan : InputSpan → Bits32 → Bits32 → Bits32 → Bits32
+scan input newer older offset =
+  case offset of
+    256 ⇒ 256
+    _ ⇒ let current = read_byte input (offset + 2)
+        in case (older + newer) × 256 + current of
+             1 ⇒ offset
+             _ ⇒ scan input current newer (offset + 1)
+
+%export "structured:find_start_code"
+covering
+find_start_code : InputSpan → Bits32
+find_start_code input = scan input (read_byte input 1) (read_byte input 0) 0
+
+main : IO ()
+main = pure ()
