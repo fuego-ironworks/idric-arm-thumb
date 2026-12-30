@@ -27,8 +27,9 @@ Linux test caller. The caller places the expected delimiter itself at every
 offset for all three selectors. It checks the return status, output byte
 and both adjacent guards, including on failures. Zero exit means all cases
 passed for that target. The caller provides no implementation of search.
-This exercises the embedded structured representation directly. Automatic
-lowering of an ordinary Idriç search function remains separate work.
+This exercises the embedded structured representation directly. The
+[ordinary Idriç version](../structured-functions/attempt.md) reuses the
+same caller with the word test disabled.
 
 ## Other shared checks
 

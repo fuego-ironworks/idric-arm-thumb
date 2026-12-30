@@ -1,0 +1,16 @@
+module TwoExports
+
+import StructuredInput
+
+%default total
+
+%export "structured:left_byte"
+left_byte : InputSpan → Bits32
+left_byte input = read_byte input 0
+
+%export "structured:right_byte"
+right_byte : InputSpan → Bits32
+right_byte input = read_byte input 1
+
+main : IO ()
+main = pure ()

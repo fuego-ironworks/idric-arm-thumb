@@ -1,0 +1,12 @@
+module BadEntry
+
+import StructuredInput
+
+%default total
+
+%export "structured:bad_entry"
+bad_entry : Bits32 → Bits32
+bad_entry word = word
+
+main : IO ()
+main = pure ()

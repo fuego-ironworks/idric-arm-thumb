@@ -1,0 +1,13 @@
+module BadSpan
+
+import StructuredInput
+
+%default total
+
+-- The optimizer may remove the cast. Its argument must remain a word.
+%export "structured:bad_span"
+bad_span : InputSpan → Bits32
+bad_span input = read_byte (believe_me (read_byte input 0)) 1
+
+main : IO ()
+main = pure ()

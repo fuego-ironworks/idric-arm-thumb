@@ -6,6 +6,12 @@ sourcedir = "src"
 depends = idris2
 
 modules =
+  StructuredInput,
+  Backend.Structured,
+  Backend.Structured.Assembly,
+  Backend.Structured.Lower,
+  Backend.Structured.Codegen,
+  Backend.ARMThumb.Structured,
   Backend.ARMThumb.IR,
   Backend.ARMThumb.Lower,
   Backend.ARMThumb.Emit,

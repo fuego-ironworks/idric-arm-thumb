@@ -1,0 +1,14 @@
+module BadRead
+
+import StructuredInput
+
+%default total
+
+%extern read_byte : InputSpan → Bits32 → Bits32
+
+%export "structured:bad_read"
+bad_read : InputSpan → Bits32
+bad_read input = BadRead.read_byte input 0
+
+main : IO ()
+main = pure ()
