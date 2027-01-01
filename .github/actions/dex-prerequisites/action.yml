@@ -1,0 +1,43 @@
+name: Pinned canonical DEX prerequisites
+description: Verify compiler ownership and qualify ICK before the existing host acceptance path
+outputs:
+  compiler:
+    description: Absolute path to the qualified host C compiler
+    value: ${{ steps.runtime.outputs.compiler }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: isomorphisms/android-NDK
+        ref: 08bcb26a4530c1e68835f93c281f3a3a4ff4a77b
+        path: .deps/android-NDK
+        persist-credentials: false
+    - name: Install the pin checker and runtime prerequisites
+      shell: sh
+      run: |
+        set -eu
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends ripgrep libreadline-dev libffi-dev zlib1g-dev
+        rg --version
+    # Build Grease from its pinned sources through Cat Food and the same
+    # qualified ICK as before. An expiring Actions artifact is not a runtime pin.
+    - name: Build the complete Grease runtime and qualify ICK
+      uses: isomorphisms/ai-ci/.github/actions/android-observer-grease@1231e751431a924376be8873466dd3685ee0f9a5
+    - name: Expose the checked runtime to the nested Grease probes
+      id: runtime
+      shell: sh
+      run: |
+        set -eu
+        test -x "$GREASE"
+        compiler="$RUNNER_TEMP/ick-host-stage/bin/gcc"
+        test -x "$compiler"
+        sha256sum --check "$RUNNER_TEMP/android-observer-grease/executables.sha256"
+        printf 'compiler=%s\n' "$compiler" >> "$GITHUB_OUTPUT"
+        printf '%s\n' "$(dirname "$GREASE")" >> "$GITHUB_PATH"
+        printf 'CC=%s -fno-link-libatomic\nASAN_OPTIONS=detect_leaks=0\n' "$compiler" >> "$GITHUB_ENV"
+    - name: Verify exact canonical pin and reject five divergent copies
+      shell: sh
+      env:
+        ASAN_OPTIONS: detect_leaks=0
+      run: grease deps/idric-dex/check-pin-self-test.grease "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/.deps/android-NDK"

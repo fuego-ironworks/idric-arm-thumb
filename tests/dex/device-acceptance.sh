@@ -14,13 +14,21 @@ compiler_revision=unknown
 
 mkdir -p "$(dirname "$receipt")" build/exec
 
+write_upstream_results() {
+  # A local ART attempt can run without provenance. Only the matching host
+  # receipts can establish what happened before that attempt.
+  upstream=SKIP
+  if [ "$provenance_status" = PASS ]; then upstream=PASS; fi
+  printf 'source checked        %s\n' "$upstream"
+  printf 'DEX generated         %s\n' "$upstream"
+  printf 'DEX parser validation %s\n' "$upstream"
+  printf 'provenance checked      %s\n' "$provenance_status"
+}
+
 write_not_verified() {
   reason=$1
   {
-    printf '%s\n' 'source checked        PASS'
-    printf '%s\n' 'DEX generated         PASS'
-    printf '%s\n' 'DEX parser validation PASS'
-    printf 'provenance checked      %s\n' "$provenance_status"
+    write_upstream_results
     printf '%s\n' 'ART loaded             SKIP prerequisite=device_or_emulator'
     printf '%s\n' 'ART executed           SKIP prerequisite=ART_loaded'
     printf '%s\n' 'result checked         SKIP prerequisite=ART_executed'
@@ -36,10 +44,7 @@ write_provenance_failure() {
   reason=$1
   provenance_status=FAIL
   {
-    printf '%s\n' 'source checked        PASS'
-    printf '%s\n' 'DEX generated         PASS'
-    printf '%s\n' 'DEX parser validation PASS'
-    printf '%s\n' 'provenance checked      FAIL'
+    write_upstream_results
     printf '%s\n' 'ART loaded             SKIP prerequisite=provenance_checked'
     printf '%s\n' 'ART executed           SKIP prerequisite=ART_loaded'
     printf '%s\n' 'result checked         SKIP prerequisite=ART_executed'
@@ -62,10 +67,11 @@ if [ "$provenance_required" = 1 ]; then
 fi
 
 if [ -f "$validation_receipt" ] && [ -f "$current_head_receipt" ]; then
-  validated_hash=$(awk '$1 == "classes.dex" && $2 == "SHA-256" { print $3; exit }' "$validation_receipt")
-  receipt_backend=$(awk -F '\t' '$1 == "resolved_sha" { print $2; exit }' "$current_head_receipt")
-  compiler_revision=$(awk -F '\t' '$1 == "dependent_resolved_sha" { print $2; exit }' "$current_head_receipt")
-  dex_validation_status=$(awk -F '\t' '$1 == "stage" && $2 == "dex_validation" { print $3; exit }' "$current_head_receipt")
+  validated_hash=$(awk '$1 == "classes.dex" && $2 == "SHA-256" { print $3 }' "$validation_receipt")
+  receipt_backend=$(awk -F '\t' '$1 == "resolved_sha" { print $2 }' "$current_head_receipt")
+  compiler_revision=$(awk -F '\t' '$1 == "dependent_resolved_sha" { print $2 }' "$current_head_receipt")
+  dex_validation_status=$(awk -F '\t' '$1 == "stage" && $2 == "dex_validation" { print $3 }' "$current_head_receipt")
+  dex_generation_status=$(awk -F '\t' '$1 == "stage" && $2 == "dex_generation" { print $3 }' "$current_head_receipt")
 
   [ -n "$validated_hash" ] || \
     write_provenance_failure "DEX validation receipt has no classes.dex SHA-256"
@@ -75,10 +81,20 @@ if [ -f "$validation_receipt" ] && [ -f "$current_head_receipt" ]; then
     write_provenance_failure "current-head receipt has no Idriç SHA"
   [ "$dex_validation_status" = PASS ] || \
     write_provenance_failure "upstream DEX validation is not PASS"
+  [ "$dex_generation_status" = PASS ] || \
+    write_provenance_failure "upstream DEX generation is not PASS"
   [ "$validated_hash" = "$candidate_hash" ] || \
     write_provenance_failure "classes.dex hash differs from validated candidate"
   [ "$receipt_backend" = "$backend_revision" ] || \
     write_provenance_failure "backend checkout differs from validated backend revision"
+  awk -v backend="$receipt_backend" -v compiler="$compiler_revision" '
+    $1 == "source" && $2 == "checked" { source++; if (NF != 3 || $3 != "PASS") bad=1 }
+    $1 == "DEX" && $2 == "generated" { generated++; if (NF != 3 || $3 != "PASS") bad=1 }
+    $1 == "DEX" && $2 == "parser" && $3 == "validation" { parser++; if (NF != 4 || $4 != "PASS") bad=1 }
+    $1 == "backend" && $2 == "revision" { owner++; if (NF != 3 || $3 != backend) bad=1 }
+    $1 == "compiler" && $2 == "resolved" && $3 == "SHA" { tool++; if (NF != 4 || $4 != compiler) bad=1 }
+    END { exit (bad || source != 1 || generated != 1 || parser != 1 || owner != 1 || tool != 1) }
+  ' "$validation_receipt" || write_provenance_failure "incomplete or conflicting DEX validation receipt"
 
   provenance_status=PASS
 fi
@@ -113,7 +129,7 @@ runtime_status=$?
 set -e
 
 if [ "$runtime_status" -ne 0 ]; then
-  if [ "$runtime_status" -ge 41 ] && [ "$runtime_status" -le 56 ]; then
+  if [ "$runtime_status" -ge 41 ] && [ "$runtime_status" -le 59 ]; then
     loaded_status=PASS
     executed_status=PASS
     result_status=FAIL
@@ -123,10 +139,7 @@ if [ "$runtime_status" -ne 0 ]; then
     result_status=SKIP
   fi
   {
-    printf '%s\n' 'source checked        PASS'
-    printf '%s\n' 'DEX generated         PASS'
-    printf '%s\n' 'DEX parser validation PASS'
-    printf 'provenance checked      %s\n' "$provenance_status"
+    write_upstream_results
     printf 'ART loaded             %s\n' "$loaded_status"
     printf 'ART executed           %s\n' "$executed_status"
     printf 'result checked         %s\n' "$result_status"
@@ -142,10 +155,7 @@ if [ "$runtime_status" -ne 0 ]; then
 fi
 
 {
-  printf '%s\n' 'source checked        PASS'
-  printf '%s\n' 'DEX generated         PASS'
-  printf '%s\n' 'DEX parser validation PASS'
-  printf 'provenance checked      %s\n' "$provenance_status"
+  write_upstream_results
   printf '%s\n' 'ART loaded             PASS'
   printf '%s\n' 'ART executed           PASS'
   printf '%s\n' 'result checked         PASS'
@@ -154,6 +164,7 @@ fi
   printf '%s\n' '12 * 7                 84'
   printf '%s\n' '7 < 12                 41'
   printf '%s\n' '12 < 7                 99'
+  printf '%s\n' 'Int32 equality         PASS equal and unequal in both orders'
   printf '%s\n' 'Int32 move             PASS'
   printf '%s\n' 'constant cutovers      PASS'
   printf '%s\n' 'Int32 min/max          PASS'

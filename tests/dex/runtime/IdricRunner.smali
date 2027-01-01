@@ -45,6 +45,25 @@
     const/16 v3, 99
     if-ne v2, v3, :fail_branch_false
 
+    # Supply equal values, then unequal values in both orders. A comparison
+    # accidentally lowered as < or <= must fail even when one arm agrees.
+    const/16 v0, -7
+    const/16 v1, -7
+    invoke-static {v0, v1}, LIdric/Generated;->choose_equal(II)I
+    move-result v2
+    const/16 v3, 17
+    if-ne v2, v3, :fail_equal
+
+    const/16 v1, 12
+    invoke-static {v0, v1}, LIdric/Generated;->choose_equal(II)I
+    move-result v2
+    const/16 v3, 23
+    if-ne v2, v3, :fail_unequal
+
+    invoke-static {v1, v0}, LIdric/Generated;->choose_equal(II)I
+    move-result v2
+    if-ne v2, v3, :fail_unequal_reversed
+
     invoke-static {}, LIdric/Generated;->negative()I
     move-result v2
     const v3, -32769
@@ -140,6 +159,15 @@
     const/16 v0, 56
     goto :exit
 
+:fail_equal
+    const/16 v0, 57
+    goto :exit
+:fail_unequal
+    const/16 v0, 58
+    goto :exit
+:fail_unequal_reversed
+    const/16 v0, 59
+    goto :exit
 :fail_copy
     const/16 v0, 43
 

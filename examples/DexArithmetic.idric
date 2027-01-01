@@ -31,6 +31,12 @@ copy value = value
 choose_less : Int32 -> Int32 -> Int32
 choose_less left right = if left < right then 41 else 99
 
+||| The less-than case lowers its branch on the intermediate Bool to if-ne.
+||| Exercise if-eq on the two Int32 operands themselves, with both inputs dynamic.
+%export "dex:choose_equal"
+choose_equal : Int32 -> Int32 -> Int32
+choose_equal left right = if left ≟ right then 17 else 23
+
 %export "dex:negative"
 negative : Int32
 negative = -32769
