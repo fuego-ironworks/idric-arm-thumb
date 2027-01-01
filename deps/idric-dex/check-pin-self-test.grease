@@ -9,6 +9,8 @@ trap --add EXIT { rm -rf "$scratch" }
 mkdir -p "$scratch/src/Backend" "$scratch/deps/idric-dex"
 cp -R "$consumer/src/Backend/DEX" "$scratch/src/Backend/"
 cp "$consumer/backend.ipkg" "$scratch/"
+cp "$consumer/Makefile" "$scratch/"
+cp "$probe" "$scratch/deps/idric-dex/"
 cp "$consumer/deps/idric-dex.lock" "$scratch/deps/"
 cp "$consumer/deps/idric-dex/Makefile" "$scratch/deps/idric-dex/"
 git -C "$scratch" init -q
@@ -18,6 +20,18 @@ if grease "$probe" "$scratch" "$canonical" > "$scratch/changed.log" 2>&1 {
   echo 'FAIL modified compiler copy was accepted'; exit 1
 }
 rg -F 'vendored DEX sources diverge' "$scratch/changed.log"
+# An unchanged version string must not let the consumer start the build.
+# Exercise the file target directly, bypassing the top-level driver alias.
+cmp "$consumer/backend.ipkg" "$scratch/backend.ipkg"
+if make -C "$scratch" -j2 build/exec/idric-dex IDRIC="$scratch/forbidden-compiler" > "$scratch/consumer.log" 2>&1 {
+  echo 'FAIL consumer built a modified compiler'; exit 1
+}
+rg -F 'vendored DEX sources diverge' "$scratch/consumer.log"
+if rg -F 'forbidden-compiler' "$scratch/consumer.log" {
+  echo 'FAIL consumer attempted compilation before checking the pin'; exit 1
+}
+test ! -e "$scratch/build"
+echo 'PASS consumer rejected a single-module edit before compilation'
 cp "$consumer/src/Backend/DEX/Main.idr" "$scratch/src/Backend/DEX/Main.idr"
 printf 'module Backend.DEX.Extra\n' > "$scratch/src/Backend/DEX/Extra.idr"
 if grease "$probe" "$scratch" "$canonical" > "$scratch/untracked.log" 2>&1 {

@@ -67,6 +67,19 @@ jobs:
           IDRIC_REPO: ${{ github.workspace }}/Idric
         run: tests/dex/run-current-head-ci.sh
 
+      - name: Record the source path of every compiled backend module
+        shell: grease {0}
+        run: |
+          # The later application builds add their own adapter modules.
+          awk '/ --build backend\.ipkg$/ {exit}
+               /^ *[0-9]+\/[0-9]+: Building Backend\.DEX\./ {print $3, $4}' build/exec/current-head.log |
+            sort -u > build/exec/dex-module-paths.txt
+          awk '/^  Backend\.DEX\./ {sub(/,$/, ""); split($1, parts, "[.]"); print $1, "(src/Backend/DEX/" parts[3] ".idr)"}' backend.ipkg |
+            sort -u > build/exec/expected-module-paths.txt
+          test -s build/exec/expected-module-paths.txt
+          diff -u build/exec/expected-module-paths.txt build/exec/dex-module-paths.txt
+          cat build/exec/dex-module-paths.txt
+
       - name: Retain DEX evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -80,6 +93,7 @@ jobs:
             build/exec/classes.smali
             build/exec/dex-validation-receipt.txt
             build/exec/current-head-receipt.tsv
+            build/exec/dex-module-paths.txt
             build/exec/wegert/classes.dex
             build/exec/wegert/classes-first.dex
             build/exec/wegert/host-receipt.txt
@@ -142,15 +156,26 @@ jobs:
             build/exec/wegert/libwegert.so \
             build/exec/wegert/wegert-test.apk
 
+      - name: Require hardware acceleration before starting Android
+        run: |
+          test -c /dev/kvm
+          sudo chgrp "$(id -g)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
       - name: Run direct DEX and Wegert/JNI ART sanity
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 29
+          disable-linux-hw-accel: false
           arch: x86_64
           profile: Nexus 6
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none -memory 1024 -cores 2 -gpu swiftshader_indirect
-          script: bash tests/dex/emulator-sanity.sh
+          script: |
+            adb shell getprop sys.boot_completed | tr -d '\r' | grep -Fx 1
+            echo 'PASS Android boot before ART and Wegert JNI'
+            bash tests/dex/emulator-sanity.sh
 
       - name: Retain emulator sanity evidence
         if: always()
